@@ -1,0 +1,1017 @@
+/* Mobile-first App-grade Polish (PWA & Narrow Viewports) */
+
+/* Hidden on desktop; activated inside <= 768px / <= 900px rules */
+.mobile-only-menu-group {
+  display: none;
+}
+
+.mobile-bot-strip {
+  display: none;
+}
+
+.sidebar-pwa-install {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sidebar-pwa-install:hover {
+  filter: brightness(0.97);
+}
+
+/* Narrow viewports (drawer mode & safe areas) */
+@media (max-width: 900px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  html,
+  body,
+  #root,
+  .app-shell {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-shell > .sidebar,
+  .sidebar {
+    width: min(318px, 86vw);
+    max-width: 86vw;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-radius: 0 20px 20px 0;
+    z-index: 70;
+  }
+
+  .sidebar-scrim {
+    z-index: 65;
+  }
+
+  /* Horizontal bot avatar switcher inside mobile drawer (replaces hidden BotRail) */
+  .mobile-bot-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex: 0 0 auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-bot-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-bot-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+    height: 32px;
+    padding: 0 10px 0 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-soft);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .mobile-bot-pill:first-child {
+    padding-left: 10px;
+  }
+
+  .mobile-bot-pill.is-active {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    color: var(--accent-strong);
+    font-weight: 600;
+  }
+
+  .mobile-bot-pill-avatar {
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 20px;
+  }
+
+  .mobile-bot-pill-avatar .bot-face {
+    width: 100%;
+    height: 100%;
+    font-size: 12px;
+  }
+
+  .sidebar-cmdk-btn {
+    display: none;
+  }
+
+  .sidebar .thread-item,
+  .sidebar .room-item {
+    min-height: 42px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    font-size: 13.5px;
+  }
+
+  .sidebar-quick-chip {
+    min-height: 34px;
+    font-size: 12px;
+  }
+
+  .sidebar-toolnav .sidebar-tool {
+    min-height: 40px;
+  }
+
+  .sidebar-search input {
+    font-size: 16px;
+  }
+}
+
+/* Phone layout: razor-clean single-row header, full-width reading, thumb composer, bottom sheets */
+@media (max-width: 768px) {
+  .mobile-only-menu-group {
+    display: contents;
+  }
+
+  /* 1. Single-row native App top bar */
+  .chat-view > .chat-header,
+  .has-context .chat-header {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex: 0 0 auto !important;
+    flex-basis: auto !important;
+    min-height: calc(52px + env(safe-area-inset-top, 0px));
+    gap: 8px !important;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px !important;
+    background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  }
+
+  .chat-header .chat-header-left {
+    display: flex;
+    align-items: center !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 7px !important;
+  }
+
+  .mobile-menu-button {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    flex: 0 0 38px;
+    border-radius: 10px;
+  }
+
+  .chat-header .chat-bot-switch {
+    max-width: none !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    flex: 0 0 auto;
+  }
+
+  .chat-header .chat-bot-avatar {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    border-radius: 9px;
+  }
+
+  .chat-header .chat-bot-copy {
+    display: none !important;
+  }
+
+  .chat-header .chat-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 1px !important;
+  }
+
+  .chat-header .chat-heading h1,
+  .has-context .chat-heading h1,
+  .room-header-title-btn h1 {
+    max-width: 100% !important;
+    font-size: 14.5px !important;
+    line-height: 1.25;
+    font-weight: 650;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-header .chat-subline {
+    gap: 5px;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  /* Move secondary desktop badges into the "…" More sheet */
+  .chat-header .chat-subline .source-badge,
+  .chat-header .chat-subline .thread-cwd-button,
+  .chat-header .chat-subline .ref-dir-chips {
+    display: none !important;
+  }
+
+  /* Room header compact identity */
+  .room-header-avatar-btn {
+    padding: 0;
+    flex: 0 0 auto;
+  }
+
+  .room-header-meta {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .room-header-subbar {
+    gap: 2px;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  /* Keep only topic selector visible in room subbar; cwd & model live in "…" sheet */
+  .room-header-subbar .room-sub-dot,
+  .room-header-subbar .room-sub-trigger:nth-of-type(n + 2) {
+    display: none !important;
+  }
+
+  .room-header-subbar .room-sub-trigger {
+    font-size: 11.5px;
+    padding: 0;
+    max-width: 100%;
+  }
+
+  .chat-header .chat-header-actions {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    flex-wrap: nowrap !important;
+    flex: 0 0 auto !important;
+    max-width: none !important;
+    width: auto !important;
+    padding-top: 0 !important;
+    border-top: 0 !important;
+    gap: 4px !important;
+  }
+
+  /* Collapse verbose desktop action buttons into MoreActionsPopover */
+  .chat-header .chat-header-actions .approval-mode-pill,
+  .chat-header .chat-header-actions .room-auto-approve-badge,
+  .chat-header .chat-header-actions .context-toggle,
+  .chat-header .chat-header-actions .changes-trigger-button,
+  .chat-header .chat-header-actions .room-header-pill {
+    display: none !important;
+  }
+
+  .chat-header .run-config-trigger {
+    max-width: 122px !important;
+    height: 34px !important;
+    padding: 0 8px !important;
+    gap: 4px !important;
+    font-size: 12px !important;
+    border-radius: 10px;
+    margin-right: 0 !important;
+  }
+
+  .chat-header .run-config-trigger svg:first-child,
+  .chat-header .run-config-mode {
+    display: none;
+  }
+
+  .chat-header .run-config-summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-header .header-more-button,
+  .chat-header .room-header-circle-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    border-radius: 10px;
+  }
+
+  /* Header popovers turn into thumb-friendly Bottom Sheets */
+  .chat-header .header-popover {
+    position: fixed !important;
+    left: 8px !important;
+    right: 8px !important;
+    top: auto !important;
+    bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: 78dvh !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 18px !important;
+    padding-bottom: 12px;
+    z-index: 95 !important;
+    box-shadow: 0 -10px 44px rgba(0, 0, 0, 0.28) !important;
+  }
+
+  .chat-header .more-popover button[role="menuitem"],
+  .chat-header .more-popover button[role="menuitemcheckbox"] {
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 14.5px;
+    border-radius: 10px;
+  }
+
+  .chat-header .run-config-popover .model-popover {
+    position: static !important;
+    width: 100% !important;
+    max-height: 44dvh;
+    margin-top: 6px;
+  }
+
+  /* Compact banners & room status strip */
+  .engine-banner,
+  .goal-banner {
+    width: calc(100% - 20px);
+    margin: 6px auto 0;
+    padding: 7px 10px;
+    font-size: 12px;
+    border-radius: 10px;
+  }
+
+  .pinned-banner {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 6px 10px;
+  }
+
+  .pinned-banner::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pinned-banner-chips {
+    flex-wrap: nowrap;
+  }
+
+  /* 2. Full-width spacious reading canvas */
+  .chat-scroll {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .chat-column {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 12px 13px 18px !important;
+  }
+
+  .message-list {
+    gap: 16px !important;
+  }
+
+  /* Inline small avatar next to speaker name so assistant content gets 100% width */
+  .message-assistant {
+    position: relative;
+    display: block !important;
+  }
+
+  .message-assistant > .assistant-avatar {
+    position: absolute;
+    top: 1px;
+    left: 0;
+    width: 22px !important;
+    height: 22px !important;
+    border-radius: 7px;
+  }
+
+  .message-assistant > .assistant-avatar .bot-face,
+  .message-assistant > .assistant-avatar .aster-mark {
+    width: 22px !important;
+    height: 22px !important;
+    font-size: 12px !important;
+  }
+
+  .message-assistant > .assistant-body {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .message-assistant .assistant-meta {
+    padding-left: 29px;
+    min-height: 24px;
+    margin-bottom: 5px;
+    gap: 5px 7px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .message-assistant .assistant-name {
+    font-size: 13px;
+    font-weight: 650;
+  }
+
+  .markdown {
+    font-size: 15px !important;
+    line-height: 1.66 !important;
+    overflow-wrap: anywhere;
+  }
+
+  .markdown p {
+    margin-block: 0.55em;
+  }
+
+  .markdown pre {
+    font-size: 12.5px;
+    line-height: 1.52;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 11px;
+  }
+
+  .markdown table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    font-size: 13px;
+  }
+
+  .message-user {
+    padding-left: 10% !important;
+  }
+
+  .user-bubble {
+    max-width: 100%;
+    padding: 10px 14px !important;
+    font-size: 15px !important;
+    line-height: 1.55;
+    border-radius: 18px 18px 4px 18px !important;
+  }
+
+  .msg-social-bar {
+    opacity: 1 !important;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+
+  .msg-social-btn {
+    min-height: 30px;
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+
+  .ask-card {
+    padding: 13px;
+    border-radius: 15px;
+  }
+
+  .ask-card-option {
+    min-height: 44px;
+    padding: 10px 12px;
+  }
+
+  .ask-card-custom input {
+    font-size: 16px;
+    min-height: 42px;
+  }
+
+  .ask-card-actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+
+  .ask-card-skip,
+  .ask-card-submit {
+    min-height: 40px;
+    justify-content: center;
+    font-size: 14px;
+  }
+
+  .approval-card {
+    border-radius: 14px;
+    padding: 12px;
+  }
+
+  .approval-button {
+    min-height: 40px;
+    font-size: 13.5px;
+  }
+
+  /* 3. Empty welcome state: bottom-docked thumb composer + horizontal chips */
+  .chat-view.is-empty .chat-column {
+    padding: 16px 12px max(12px, env(safe-area-inset-bottom, 0px)) !important;
+    justify-content: flex-end !important;
+    min-height: 100%;
+  }
+
+  .chat-view.is-empty .empty-state {
+    width: 100%;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding-top: 0 !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    flex: 1 0 auto;
+  }
+
+  .empty-brand-mark {
+    margin-top: auto;
+    margin-bottom: 8px;
+  }
+
+  .empty-state h2 {
+    font-size: 21px !important;
+    line-height: 1.3;
+    margin: 2px 0 6px;
+  }
+
+  .empty-state > p {
+    font-size: 13px !important;
+    margin-bottom: 18px !important;
+  }
+
+  .composer-inline {
+    width: 100%;
+    order: 3;
+    margin-top: 10px;
+  }
+
+  .example-grid {
+    order: 2;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    gap: 8px !important;
+    width: 100%;
+    margin-top: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+
+  .example-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .example-card {
+    flex: 0 0 auto;
+    min-width: 148px;
+    max-width: 210px;
+    padding: 10px 12px !important;
+    border-radius: 13px !important;
+    scroll-snap-align: start;
+    text-align: left;
+  }
+
+  /* 4. Thumb-friendly Composer + prevent iOS Safari <16px auto-zoom */
+  .composer-area {
+    padding: 6px 10px max(10px, env(safe-area-inset-bottom, 0px)) !important;
+    background: linear-gradient(180deg, transparent, var(--bg) 20%);
+  }
+
+  .composer-inner {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .mention-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    gap: 6px;
+  }
+
+  .mention-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mention-bar > span,
+  .mention-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .composer {
+    padding: 10px 10px 8px !important;
+    border-radius: 20px !important;
+  }
+
+  .composer textarea {
+    font-size: 16px !important;
+    line-height: 1.48 !important;
+    padding: 2px 4px;
+  }
+
+  .composer-footer {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .composer-tools {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+  }
+
+  .composer-tools::-webkit-scrollbar {
+    display: none;
+  }
+
+  .composer-attach,
+  .composer-voice {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    flex: 0 0 34px;
+    border-radius: 10px;
+  }
+
+  .composer-mode-toggle {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+
+  .composer-mode-toggle button {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* Keep idle footer clean; only show hint if actively listening/running */
+  .composer-hint:not(.is-running) {
+    display: none !important;
+  }
+
+  .composer-hint.is-running {
+    flex: 0 0 auto;
+    max-width: 140px;
+    font-size: 11px !important;
+  }
+
+  .send-button {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px;
+    border-radius: 999px !important;
+    flex: 0 0 36px;
+  }
+
+  .composer-stop-button {
+    height: 34px;
+    padding: 0 10px;
+    max-width: 112px;
+    font-size: 12px;
+  }
+
+  .composer-split-primary,
+  .composer-split-caret {
+    height: 34px;
+  }
+
+  .composer-slash-menu {
+    max-height: 44dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 14px;
+  }
+
+  .composer-slash-item {
+    min-height: 42px;
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+
+  .room-quickstart-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .room-quickstart-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  /* 5. Full-screen / Bottom-Sheet Modals, Drawers & Settings */
+  .app-shell > .context-panel,
+  .context-panel {
+    inset: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    z-index: 80 !important;
+  }
+
+  .artifact-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+    flex-wrap: nowrap;
+  }
+
+  .artifact-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .browser-url-input,
+  .browser-input-bar input,
+  .browser-space-fields input {
+    font-size: 16px;
+  }
+
+  .modal-backdrop,
+  .bot-overlay {
+    padding: 0 !important;
+    align-items: flex-end !important;
+  }
+
+  .modal-card,
+  .extras-modal,
+  .external-sessions-modal,
+  .pinned-apps-modal,
+  .bot-workspace {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 92dvh !important;
+    max-height: 92dvh !important;
+    border-radius: 20px 20px 0 0 !important;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .modal-head {
+    padding: 14px 14px 10px;
+    gap: 8px;
+  }
+
+  .modal-head h2 {
+    font-size: 16px;
+  }
+
+  .modal-head small {
+    font-size: 11.5px;
+  }
+
+  .extras-tabs {
+    padding: 8px 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .extras-modal-body {
+    padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Pinned Micro-Apps stacked layout on phone */
+  .pinned-apps-layout {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto minmax(0, 1fr) !important;
+  }
+
+  .pinned-apps-sidebar {
+    flex-direction: row !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 8px 10px;
+    gap: 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pinned-apps-sidebar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pinned-app-item {
+    width: auto !important;
+    min-width: 128px;
+    max-width: 190px;
+    flex: 0 0 auto;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .profile-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .profile-form input,
+  .profile-form textarea,
+  .dream-target-box textarea,
+  .external-sessions-toolbar input,
+  .external-sessions-toolbar select,
+  .login-form input {
+    font-size: 16px !important;
+  }
+
+  .external-sessions-toolbar {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .external-session-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .email-routing-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  }
+
+  /* Command Palette phone sheet */
+  .cmd-palette-backdrop {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 8px 12px !important;
+  }
+
+  .cmd-palette-modal {
+    max-height: 82dvh !important;
+    border-radius: 16px !important;
+  }
+
+  .cmd-palette-search input {
+    font-size: 16px !important;
+  }
+
+  .cmd-palette-item {
+    min-height: 44px;
+    padding: 10px 11px;
+  }
+
+  .cmd-palette-foot {
+    display: none !important;
+  }
+
+  /* Bot manager drawer & gallery */
+  .bot-workspace-header {
+    padding: 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .bot-header-actions {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .bot-gallery {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+    padding: 12px !important;
+  }
+
+  .bot-drawer {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 95dvh !important;
+    border-radius: 20px 20px 0 0 !important;
+  }
+
+  /* Settings horizontal scrollable nav strip instead of multi-row wrap */
+  .settings-nav {
+    padding-top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  .settings-nav-groups {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px !important;
+  }
+
+  .settings-nav-groups > * {
+    flex: 0 0 auto;
+  }
+
+  .settings-scroll {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .settings-main-header,
+  .settings-content {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+
+  .settings-subtabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+
+  .setting-row {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 10px;
+  }
+
+  .setting-row-control {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .qr-pairing-box {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 14px;
+  }
+
+  .qr-pairing-preview {
+    align-self: center;
+  }
+
+  .qr-pairing-input-label input {
+    font-size: 16px;
+  }
+
+  /* Toast positioned safely above mobile composer */
+  .toast {
+    left: 12px !important;
+    right: 12px !important;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    max-width: calc(100vw - 24px) !important;
+    transform: none !important;
+    justify-content: center;
+    text-align: center;
+  }
+
+  /* Login screen comfortable padding */
+  .startup-screen {
+    padding: calc(20px + env(safe-area-inset-top, 0px)) 20px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .login-form {
+    width: min(360px, 100%);
+  }
+
+  .login-form button[type="submit"] {
+    min-height: 44px;
+    font-size: 15px;
+  }
+}
+
+/* Always reveal swipe/tap utility buttons on touch devices */
+@media (hover: none) {
+  .user-bubble-actions,
+  .thread-archive,
+  .thread-delete {
+    opacity: 0.85;
+  }
+}

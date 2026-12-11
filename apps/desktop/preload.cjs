@@ -1,0 +1,33 @@
+const { contextBridge, ipcRenderer } = require("electron");
+contextBridge.exposeInMainWorld("asterDesktop", {
+  getInfo: () => ipcRenderer.invoke("aster:info"),
+  getNetworkInfo: () => ipcRenderer.invoke("aster:network-info"),
+  preflight: () => ipcRenderer.invoke("aster:preflight"),
+  pickDirectory: (defaultPath) => ipcRenderer.invoke("aster:pick-directory", defaultPath),
+  pickRoomDirectory: (roomId, defaultPath) => ipcRenderer.invoke("aster:pick-room-directory", roomId, defaultPath),
+  chooseWorkspace: (suggestedPath) => ipcRenderer.invoke("aster:choose-workspace", suggestedPath),
+  openDataDirectory: () => ipcRenderer.invoke("aster:open-data"),
+  restart: () => ipcRenderer.invoke("aster:restart"),
+  acp: {
+    setEnabled: (id, enabled) => ipcRenderer.invoke("aster:acp:set-enabled", id, enabled),
+  },
+  preferences: {
+    get: () => ipcRenderer.invoke("aster:preferences:get"),
+    set: (patch) => ipcRenderer.invoke("aster:preferences:set", patch),
+  },
+  island: {
+    status: () => ipcRenderer.invoke("aster:island:status"),
+    toggle: () => ipcRenderer.invoke("aster:island:toggle"),
+    setVisible: (visible) => ipcRenderer.invoke("aster:island:set-visible", visible),
+  },
+  tunnel: {
+    status: () => ipcRenderer.invoke("aster:tunnel:status"),
+    start: () => ipcRenderer.invoke("aster:tunnel:start"),
+    stop: () => ipcRenderer.invoke("aster:tunnel:stop"),
+  },
+  apiKeys: {
+    status: () => ipcRenderer.invoke("aster:api-keys:list"),
+    set: (profileId, apiKey) => ipcRenderer.invoke("aster:api-keys:set", { profileId, apiKey }),
+    remove: (profileId) => ipcRenderer.invoke("aster:api-keys:delete", { profileId }),
+  },
+});

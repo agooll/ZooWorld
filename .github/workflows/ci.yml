@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build workspaces
+        run: npm run build
+
+      - name: File line-limit guardrail (<= 1500 lines)
+        run: npm run check:file-limits
+
+      - name: Duplicate code guardrail
+        run: npm run check:duplicates
+
+      - name: Archify code-analysis gate
+        env:
+          ARCHIFY_BIN: ${{ vars.ARCHIFY_BIN }}
+          ARCHIFY_DUPLICATES: ${{ vars.ARCHIFY_DUPLICATES }}
+        run: |
+          if [ -n "$ARCHIFY_BIN" ] && [ -f "$ARCHIFY_BIN" ]; then
+            npm run check:archify
+          elif [ -f "$HOME/.gemini/config/skills/archify/bin/archify.mjs" ]; then
+            npm run check:archify
+          elif [ -n "${{ vars.ARCHIFY_REPO }}" ]; then
+            git clone --depth 1 "${{ vars.ARCHIFY_REPO }}" /tmp/archify
+            ARCHIFY_BIN=/tmp/archify/bin/archify.mjs npm run check:archify
+          else
+            echo "::notice::Archify CLI not provisioned on runner; set repository variable ARCHIFY_REPO or ARCHIFY_BIN to enforce archify code-analysis in CI."
+          fi

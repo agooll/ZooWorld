@@ -1,0 +1,10 @@
+[package]
+name = "aster-launcher"
+version = "0.1.0"
+edition = "2024"
+description = "Source-mode Rust dev orchestrator for Aster Personal Agent (Worker + Daemon + Web)"
+license = "MIT"
+
+[[bin]]
+name = "aster-launcher"
+path = "src/main.rs"

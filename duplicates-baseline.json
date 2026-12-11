@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "minLines": 15,
+  "minTokens": 80,
+  "generatedAt": "2026-12-02T13:38:37.392Z",
+  "acceptedIds": [
+    "apps/worker/src/goal-types.ts<->apps/worker/src/turn-types.ts#3bf89d84397a327b",
+    "apps/worker/src/contracts.ts<->apps/worker/src/contracts.ts#4f04e32153daf351",
+    "apps/worker/src/turn-context.ts<->apps/worker/src/turn-context.ts#898c248cae5a1061"
+  ],
+  "summary": {
+    "filesScanned": 169,
+    "clonePairs": 3,
+    "duplicatedLines": 71,
+    "duplicationRate": 0.15
+  }
+}

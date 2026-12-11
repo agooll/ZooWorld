@@ -1,0 +1,26 @@
+node_modules/
+dist/
+build/
+tmp/
+.wrangler/
+.dev.vars
+.env
+.env.*
+.dev.vars.*
+workspace/
+*.log
+.DS_Store
+.diagnostics/
+.playwright-cli/
+output/
+dist-desktop/
+release/
+evidence/
+.aster-workspaces/
+.test-evidence/
+target/
+mobile/android/
+
+# Per-user deployment launcher (contains a personal endpoint)
+start-aster-cloud.bat
+

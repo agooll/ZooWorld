@@ -1,0 +1,26 @@
+{
+  "name": "@aster/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/components/traceTimeline.test.mjs src/components/settingsModel.test.mjs src/components/providerCatalog.test.mjs src/components/toolHistoryTurns.test.mjs src/components/uiLayout.test.mjs src/components/goalStepEditor.test.mjs src/components/settingsPrefs.test.mjs src/components/qrCode.test.mjs src/components/artifacts.test.mjs src/components/personaSetup.test.mjs src/components/bundleMd.test.mjs src/components/confirmDialog.test.mjs src/components/chat/chatStatus.test.mjs src/components/chat/roomAndComposer.test.mjs src/hooks/turnSendHelpers.test.mjs src/shared/avatarUpload.test.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-markdown": "^10.0.0",
+    "remark-gfm": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "~5.7.2",
+    "vite": "^6.1.0"
+  }
+}

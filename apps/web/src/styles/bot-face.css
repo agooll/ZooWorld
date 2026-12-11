@@ -1,0 +1,175 @@
+.bot-face {
+  position: relative;
+  display: inline-grid;
+  width: 1em;
+  height: 1em;
+  place-items: center;
+  font-size: 28px;
+  vertical-align: middle;
+  flex: none;
+}
+
+.room-avatar .bot-face { font-size: 18px; }
+.bot-role-icon .bot-face { font-size: 38px; }
+.bot-quick-chip .bot-face { font-size: 17px; }
+
+.bot-face-shell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 30%;
+  background: linear-gradient(148deg, var(--face-from, #6b70ff), var(--face-to, #4346c9));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(10, 14, 28, 0.22);
+  overflow: hidden;
+}
+
+.bot-face-shell.is-photo {
+  background: var(--surface-raised);
+  box-shadow:
+    0 2px 7px rgba(10, 14, 28, 0.24),
+    0 0 0 1px color-mix(in srgb, var(--face-from, #6b70ff) 32%, transparent);
+}
+
+.bot-face-img,
+.room-collage-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+.bot-face-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.25px rgba(255, 255, 255, 0.24);
+  pointer-events: none;
+}
+
+.bot-face-wait-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 28%;
+  height: 28%;
+  min-width: 7px;
+  min-height: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+  border: 1.5px solid var(--surface, #fff9e9);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.28);
+  pointer-events: none;
+}
+
+.bot-face-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.bot-face-paw-halo {
+  fill: rgba(255, 253, 246, 0.14);
+}
+
+.bot-face-paw-toes {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.bot-face-paw-toe,
+.bot-face-paw-pad {
+  fill: rgba(255, 253, 248, 0.95);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.room-collage {
+  position: relative;
+  display: inline-block;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface-raised) 82%, var(--border));
+  flex: none;
+  overflow: hidden;
+}
+.room-collage-sm { width: 26px; height: 26px; }
+.room-collage-md { width: 38px; height: 38px; }
+.room-collage-lg { width: 66px; height: 66px; box-shadow: 0 4px 16px #00000014, inset 0 0 0 1px var(--border); }
+
+.room-collage-bubble {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 32%;
+  background: linear-gradient(148deg, var(--face-from, #6b70ff), var(--face-to, #4346c9));
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 5px rgba(0, 0, 0, 0.24);
+}
+.room-collage-bubble.is-photo {
+  background: var(--surface-raised);
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+    0 2px 5px rgba(0, 0, 0, 0.26);
+}
+.room-collage-bubble.bubble-0 { width: 54%; height: 54%; top: 11%; left: 10%; z-index: 2; }
+.room-collage-bubble.bubble-1 { width: 46%; height: 46%; top: 15%; right: 8%; z-index: 1; }
+.room-collage-bubble.bubble-2 { width: 50%; height: 50%; bottom: 6%; left: 26%; z-index: 3; }
+
+.room-collage-paw {
+  display: block;
+  width: 68%;
+  height: 68%;
+  color: rgba(255, 253, 248, 0.96);
+}
+
+/* rest 是消息区的静置态，视觉上等同待机，否则消息里的头像永远不动 */
+.bot-face[data-mood="idle"] .bot-face-shell:not(.is-photo),
+.bot-face[data-mood="rest"] .bot-face-shell:not(.is-photo) { animation: bot-breathe 4s ease-in-out infinite; }
+.bot-face[data-mood="thinking"] .bot-face-shell:not(.is-photo) { animation: bot-think 1.45s ease-in-out infinite; }
+.bot-face[data-mood="thinking"] .bot-face-shell.is-photo {
+  box-shadow:
+    0 0 0 2px var(--face-from, #6b70ff),
+    0 0 12px color-mix(in srgb, var(--face-from, #6b70ff) 45%, transparent);
+  animation: bot-photo-pulse 1.3s ease-in-out infinite;
+}
+.bot-face[data-mood="thinking"] .bot-face-paw-toes { animation: bot-crest-pulse 1.2s ease-in-out infinite; }
+.bot-face[data-mood="speaking"] .bot-face-shell:not(.is-photo) { animation: bot-talk 680ms ease-in-out infinite; }
+.bot-face[data-mood="speaking"] .bot-face-shell.is-photo {
+  box-shadow:
+    0 0 0 2px var(--face-from, #6b70ff),
+    0 2px 10px color-mix(in srgb, var(--face-from, #6b70ff) 38%, transparent);
+  animation: bot-photo-talk 900ms ease-in-out infinite;
+}
+.bot-face[data-mood="speaking"] .bot-face-paw-pad { animation: bot-mouth 420ms ease-in-out infinite alternate; }
+.bot-face[data-mood="waiting"] .bot-face-shell.is-photo {
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.85);
+}
+.bot-face[data-mood="waiting"] .bot-face-paw-pad { opacity: 0.72; }
+
+@keyframes bot-breathe { 50% { transform: translateY(-0.05em); } }
+@keyframes bot-think { 50% { transform: translateY(-0.08em) rotate(-6deg); } }
+@keyframes bot-crest-pulse { 50% { transform: scale(1.09); opacity: 1; } }
+@keyframes bot-talk { 50% { transform: translateY(-0.05em) rotate(3deg); } }
+@keyframes bot-photo-pulse { 50% { transform: scale(1.04); } }
+@keyframes bot-photo-talk { 50% { transform: translateY(-0.03em) scale(1.03); } }
+@keyframes bot-mouth { from { transform: scale(0.96); } to { transform: scale(1.05); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-face[data-mood] :is(.bot-face-shell, .bot-face-paw-toes, .bot-face-paw-pad) { animation: none; }
+}
+
+/*
+ * 应用内的「减少动画」只承诺关闭淡入、旋转与过渡；表情是状态指示，
+ * 保留下来的静置微呼吸与状态形变继续生效，否则四态看起来完全一样。
+ */
+html[data-reduce-motion="true"] .bot-face[data-mood="idle"] .bot-face-shell,
+html[data-reduce-motion="true"] .bot-face[data-mood="rest"] .bot-face-shell { animation: bot-breathe 4s ease-in-out infinite !important; }
+html[data-reduce-motion="true"] .bot-face[data-mood="thinking"] .bot-face-shell { animation: bot-think 1.45s ease-in-out infinite !important; }
+html[data-reduce-motion="true"] .bot-face[data-mood="speaking"] .bot-face-shell { animation: bot-talk 680ms ease-in-out infinite !important; }
+html[data-reduce-motion="true"] .bot-face[data-mood="speaking"] .bot-face-paw-pad { animation: bot-mouth 420ms ease-in-out infinite alternate !important; }

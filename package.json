@@ -1,0 +1,64 @@
+{
+  "name": "aster-personal-agent",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "apps/desktop/main.mjs",
+  "description": "Zoo World personal & multi-agent desktop and web workspace",
+  "author": "HYQ",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "check:runtime": "node scripts/check-runtime.mjs",
+    "check:file-limits": "node scripts/check-file-limits.mjs",
+    "check:duplicates": "node scripts/check-duplicates.mjs",
+    "check:archify": "node scripts/check-archify.mjs",
+    "build:desktop": "npm run build && node scripts/build-desktop.mjs",
+    "build:launcher": "node scripts/build-desktop-launcher.mjs",
+    "dev:desktop": "npm run build:desktop && node scripts/launch-desktop.mjs",
+    "package:desktop": "npm run build:desktop && electron-builder --win dir --publish never",
+    "dev:web": "npm run dev --workspace @aster/web --",
+    "dev:worker": "npm run dev --workspace @aster/worker --",
+    "dev:daemon": "npm run dev --workspace @aster/daemon --",
+    "dev:rust": "cargo run --manifest-path apps/launcher/Cargo.toml --",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present"
+  },
+  "build": {
+    "appId": "com.zooworld.personal-agent",
+    "productName": "Zoo World",
+    "icon": "apps/desktop/assets/icon.ico",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "apps/desktop/**",
+      "dist-desktop/**",
+      "package.json"
+    ],
+    "asar": false,
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "win": {
+      "target": "dir",
+      "icon": "apps/desktop/assets/icon.ico",
+      "signAndEditExecutable": false
+    }
+  },
+  "dependencies": {
+    "miniflare": "5.20261104.0-beta",
+    "ws": "8.22.0"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
+  }
+}

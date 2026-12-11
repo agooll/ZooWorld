@@ -1,0 +1,2297 @@
+{
+  "schema_version": 1,
+  "accepted": [
+    {
+      "id": "COMP-000a0e441c39",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8f8de48031635973710247c8faaa16ca6786ab1fd4a824e3df3edb2c40b28af1"
+    },
+    {
+      "id": "COMP-001295a51859",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a78cfe2e695eddf52406ca8eef6bf02667fb9d74aa828d6b906598314ba20dd0"
+    },
+    {
+      "id": "COMP-008e123cbfc6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ad0fbbbc96ffcce6f1019826157034dcdaf8e4c950cf2dc02858e4b5bee46610"
+    },
+    {
+      "id": "COMP-00ce2e990650",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "2d6a41d3df1df58fc82ca0782476357c23569bf3e2f03f17ff2230e2b03606ec"
+    },
+    {
+      "id": "COMP-012d7d3b0f0a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "3afa164287034e2b2a406ccff8b62ba0dd73b106dd33f3bde6223883f0fa4bd3"
+    },
+    {
+      "id": "COMP-0218aa2b5366",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0e622440142beb8887d0ca8f00dadf6e708b003185c4215eddaf5f0ab9c54ebd"
+    },
+    {
+      "id": "COMP-0253b3baee13",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "4ea6b1a82f0552b430ba3ba52af6c01264484f9bd20a3292b8a35443677b6df1"
+    },
+    {
+      "id": "COMP-028a3ac113f0",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "613342d5472117b4d5c802adcaa3061a1da3ce75e9b0d6ab73b677897bee24d4"
+    },
+    {
+      "id": "COMP-03f992cc6426",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ce979e2c27fe0e9648fdc71dedf79d9c6077635ec5c379940c5a935009535ca7"
+    },
+    {
+      "id": "COMP-0505cd90f358",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ac8669c73d487c39af40a2198ce0b268b7dfef1fe00861f76146dbac406f8346"
+    },
+    {
+      "id": "COMP-0534f291918e",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "08fa130b609923c768ce5a424f159fa445c7ee0a822156de9b812745eba7a681"
+    },
+    {
+      "id": "COMP-056fd6df8097",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "5386eb36de12a010508bc4fbb4104b0c2ddf5fbc18aac4a88734195b5691e01a"
+    },
+    {
+      "id": "COMP-057066fa6ffa",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6e2b63a504e0c4e630143bcad1b8dbb75b063ba6f94fe8106b6101dcc076794f"
+    },
+    {
+      "id": "COMP-06d36ddad294",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "7bf078d71b27af5dd77786641409a565c630241d5223fcff485cb740d2c98051"
+    },
+    {
+      "id": "COMP-06f1a8fe2a9a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "26da52429e0e264e4a3dfbdfc9e51cab6e8079e25d8719859d214f2181ec7785"
+    },
+    {
+      "id": "COMP-06f9f5a1069f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "352fae56aa2f4a0406fd6f70659d436d8241a33cf59f4d5ca3698c32242efdfb"
+    },
+    {
+      "id": "COMP-070804431d65",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4563f622c89d6a3f016b3a602983046c2f42175052a72260fec460967136000d"
+    },
+    {
+      "id": "COMP-07903f8dc906",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "30acaf848ed8f5d2ad744178723fb1037bc5ef802f14687e1708ab9db490f300"
+    },
+    {
+      "id": "COMP-08b5df898c93",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "fa046100885b0c0ffb931c0f61128d928f1728265e85ccae245add06d1af2c63"
+    },
+    {
+      "id": "COMP-08d8550edd92",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "89a1e571012f1a997a5278526365933a3a7a29c019aa74d3b9f0e84d84eb4775"
+    },
+    {
+      "id": "COMP-08f6df70dbe4",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "16d2615107857e71434588ea1eca7f12940516cb0b6be320164a4192a6b39376"
+    },
+    {
+      "id": "COMP-0982dd886df1",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8dc177d6c15fef61d289f5d4754dd0be1a300cf32ab1f33186b8f694174494af"
+    },
+    {
+      "id": "COMP-09b4160f791c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "2bf0938051b640d2a7d2c441bad2ed04952b10e7f71259cd96b666ae1558684f"
+    },
+    {
+      "id": "COMP-0a0ad862d396",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ea2fa72da6e2e181e7e493d0694ab6d54f555c3787de53a3c76f330f098d84f5"
+    },
+    {
+      "id": "COMP-0ae15b2a168a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "370a46e8a38143dbeb6c72215ca9bab940c1039f6fb0230c57d4e86bad92b654"
+    },
+    {
+      "id": "COMP-0b4ac6ef2ece",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f9e2d53c3aa1af63d7d14a157ae3d94cbdb4e5bc9c4936e0be81f7f9044aac34"
+    },
+    {
+      "id": "COMP-0c2df45ae642",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4e20dd59601af8c23d0d07d6430ebdb0520e76ed5ae68d008cb33ea4b4c27471"
+    },
+    {
+      "id": "COMP-0c5b19fbef92",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "57c5d27d58c7c5890c0adb635135062b32c58f2340514ac7ae1d8f127dffdbfd"
+    },
+    {
+      "id": "COMP-0cb6bb90cde8",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "6410d61e0fb71891809de5c93078fc372eba9defd6da468e872cee3e4a223617"
+    },
+    {
+      "id": "COMP-0d6df27251b1",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "cef5dcc2abf6104a2e2112b79bda15739c2735e16723bc687d4d434921968129"
+    },
+    {
+      "id": "COMP-0da83db444cb",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "eef2033686f9a04ca756e2e28d9b2e26e7541ac30b78c38f82759897e4e6038f"
+    },
+    {
+      "id": "COMP-0db437171752",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "52bb1c64693bf5bd0c3da56b16b72e963593e1074493013874e21ee87e1cc99b"
+    },
+    {
+      "id": "COMP-0e8e71de8de8",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "18d06a382204130c53b5b8c78bb1381a7ef56a18f219529275ef2536c8fff2c6"
+    },
+    {
+      "id": "COMP-0f05e05e539c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c35b4af09905f1066ab122a180596be6da2b75b876b0bb5262f80d15f90bef96"
+    },
+    {
+      "id": "COMP-104e7375e52c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f11a0f774bc26776668f502b690a1b6a3a8858cc88a9af3bfd9140b0b8013a84"
+    },
+    {
+      "id": "COMP-10d73501d72b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "24814e69a438faabfe83737cdf942061a2d339d7218c5dd4697e152ec784e9cb"
+    },
+    {
+      "id": "COMP-111449036026",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6fbfa79cb311139e4775259d5af21433e6d488ffd5f518fc38eb54b16904df98"
+    },
+    {
+      "id": "COMP-11f41339cbde",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "146886280455563028de7364a65ced141e75249fa12ab10cb8a4235ae8251de9"
+    },
+    {
+      "id": "COMP-124aa0b2ce63",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ad7771ff3b58debf9e150c44c41fbde3b4128a73f194b91ffb73b3689bbf9b8c"
+    },
+    {
+      "id": "COMP-1345232c13f8",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "db7bd572d20d35cdd930fa4a7565cdd43a914158f487d7aad23be52d78f5de35"
+    },
+    {
+      "id": "COMP-134f3788b41c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "967027df5d7873f15472f4613c0990113c5ccee35b45a136e97f28fca4d00254"
+    },
+    {
+      "id": "COMP-14398b8d35bc",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b972d4fea1c3598aef937c9c41cb55529a94252cf14b6a5591f5713b7661f259"
+    },
+    {
+      "id": "COMP-149e23f99c81",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "40476a8705882f71109202fb4e5f8081a50a64010ee57b626f02a46b29cc84c2"
+    },
+    {
+      "id": "COMP-153cfa39183a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "d85bbd0484004480f1cf6bffba5a289505baa9944ad44b9373d7993497c69cf4"
+    },
+    {
+      "id": "COMP-15f523613e3b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "572240355c6561cef2d6120fbdd682ef792f2764792e42ca9089c5f761f3b59f"
+    },
+    {
+      "id": "COMP-167081bd1c04",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "07c762bb3bb017544b772a4dad3aa39473dc8926c8f9e1d91a7cf326f628f722"
+    },
+    {
+      "id": "COMP-16a65b522c7d",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "e553469817f5f55bcbec2944132678f4786ada94eddfbec183e28828ac4cb20f"
+    },
+    {
+      "id": "COMP-17404e5973a1",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "1eafcca03953346477ae79dd5d1ae79103cfb8f0a9d293471a47637ff522e7df"
+    },
+    {
+      "id": "COMP-18637977ed72",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f9f41f955f70641c54adacfae8562c32def5916a5cc1acc289584cc005f08b20"
+    },
+    {
+      "id": "COMP-19352e981172",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "13b2d3bb92cea73ec3368d311dbeb616de83f63d01b2212a12bbd47d6c5bbc42"
+    },
+    {
+      "id": "COMP-19a072a762e2",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "3f512c3379a43911e84b720edb8fab8e7e0957308360c35761245e084429b84f"
+    },
+    {
+      "id": "COMP-1a0360f82941",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "5cc889f7b0befd58f17d28b729c62bd30ea5a0ef9bd7910e472d64b9109a1191"
+    },
+    {
+      "id": "COMP-1c3d58796da0",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "9ff803c2a622077c2ab9fc658b035f318bc7118c42aa49aaa5e176a3a801388b"
+    },
+    {
+      "id": "COMP-1ca65785a7c8",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c4d5a49ece080eb754760596ffffcf0c3c68e50a4b948767ada45e6db50dfb1c"
+    },
+    {
+      "id": "COMP-1d95bd4b06ca",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "18e480c3d44734d3b791981f5383acdcae77e6322ddef1022ba19a0795fe8618"
+    },
+    {
+      "id": "COMP-1f954c006a8e",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "c5487672a7bf8fa66c6cde4b31d85b43a2f46c76a896321a1c96508453645d28"
+    },
+    {
+      "id": "COMP-20f657f9ea1b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "bea0295bfe54d12d38669dec27576cb5a02e5d9ad69a06e5005c37b41c22ff65"
+    },
+    {
+      "id": "COMP-22a62bfef4c0",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6f89f050aa814b741cb2f18ee581020c47372b15518f2c59d5ea42fc9eef7078"
+    },
+    {
+      "id": "COMP-22f26c4dbc28",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "ccdbd4529aa40155cbb30c929c499a485f1d7dc3a020d40be98b38ea4b55b88e"
+    },
+    {
+      "id": "COMP-2349b9e4a773",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f476bc0d365fb03706c576539c72cb20a2617d4cf36a0aa313cf6351b37c6d8d"
+    },
+    {
+      "id": "COMP-23b08b3e7eda",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "df8392cf2641264ce0ac6191662425cc860d867ef99fa79ec5f75b5137b53245"
+    },
+    {
+      "id": "COMP-243ea647776f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "3b3a6735bcf3618c8d62e318521d945029202137904ac2de4fff2405ce206d59"
+    },
+    {
+      "id": "COMP-245e3ba4c53c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "855e1292cec2b6d22e0705020b07e02b21dde3d90a8f3682f453341794067dc0"
+    },
+    {
+      "id": "COMP-24cecd3e1e28",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f8a2fbc641ca4d46f52539847366475ef0feff08ce42127b5d1ee8adf142ef6a"
+    },
+    {
+      "id": "COMP-24e33760979d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "d69b5b94eee99c204f5bbc0ccfe684955d778d9d60283f7ec05b68464fc9f128"
+    },
+    {
+      "id": "COMP-25424293d9a6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "2bd79e5bc96de463fd605ec422f9af38895394b73253d5bd2d642d3f8a3eb115"
+    },
+    {
+      "id": "COMP-25463eb26750",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "9a244295be677eb91af745668df53c2a31fda5b48e9208dd4aac3c156fca4704"
+    },
+    {
+      "id": "COMP-25d102a49a51",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0c55a77dd94640a31cc9952d8f4c715db96ca2523c21474a7c4b84b1bfb8c3bd"
+    },
+    {
+      "id": "COMP-25fda77adf30",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "da30042cb97a5ad252cd9f69592ce270126d9b17bcb57c95d48ad1bb806c664b"
+    },
+    {
+      "id": "COMP-278aa7132e30",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b1e11a4334d4660a60aa6b8d4047b4f2e33631866e4d7494c132d6da55d09fcc"
+    },
+    {
+      "id": "COMP-2840e0de7c6a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6aa7c9fba380aa57ccc5a9b97d165059c1b3249d7605e99ca798f4fe630ac5ec"
+    },
+    {
+      "id": "COMP-287f75785bf0",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "95eb516e5ff01001e067e6bd48e25161c0ca7d41592a252b7f04250c9da7bac7"
+    },
+    {
+      "id": "COMP-28a811e5b978",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "337f1f05734c1f5d1de8cfb4d0e392158f1971b7b631b17b9fc8818c54024fd3"
+    },
+    {
+      "id": "COMP-2935d5b07dcf",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6d27bd43740d44b6dd6c9f7f431119486a5a2294fd4841d74b2b7355251e82fd"
+    },
+    {
+      "id": "COMP-29366632d030",
+      "code": "complexity/function",
+      "reason": "Refresh baseline hashes after UX overhaul and Pi steer optimization",
+      "sha256": "dca0a00dd3dc9a1164cb3a9e603311772e74dd5ccbf62ad96e1d0f813c37e9cd"
+    },
+    {
+      "id": "COMP-296b919c10ea",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8c700364fa5d263ba24b73c7d9a6f2e2051685604b5f59a11c962019704b1e71"
+    },
+    {
+      "id": "COMP-299b4cc3d5cf",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "878edd31677cff3c12cb2933bcbf243887b1afa6ad60fde46a2a518947f792b9"
+    },
+    {
+      "id": "COMP-2a112caeeb92",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f483ac386b280f7f014f719f1ab9ddb19f63ac6fea834c742d666818fb1d22a8"
+    },
+    {
+      "id": "COMP-2acdefa8b120",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "54276bd66a60ba7abfcde604c417ec415be9d27c486a5ef4e8a0be811f250ece"
+    },
+    {
+      "id": "COMP-2b807c4fa227",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "2df26a76c1bf8693be3fcdf5e72af6959c968430e2fc05db6be70b7cb980cee8"
+    },
+    {
+      "id": "COMP-2bd6f71d5e0f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "1f7dc0295d03b4c82c6bd9be6994b009a92c26007d19bbc0af3de1ade5cacb7a"
+    },
+    {
+      "id": "COMP-302009986206",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8aa3e54293b9924a2517ae9b6eecfbb9644b4aeabc213a0c2dc1438c8348cd5d"
+    },
+    {
+      "id": "COMP-315cf63675d0",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "4c010f7559ba8a43ac799717e9ee7d3e8bf76a93bc45aa6ecf29323d8d3b9ae9"
+    },
+    {
+      "id": "COMP-32f7dee7c3ab",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "eb268a743c9ca124c0dd06fcf139659fadc8220ba37c1cdb8046ca64fd3ada1d"
+    },
+    {
+      "id": "COMP-3348e8e1f064",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4c654e0f4206c4b90ce19e44153cf40b60b2ed51bb528a0931e41f3ee00d8910"
+    },
+    {
+      "id": "COMP-342f5632ab2e",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b5b7029a0e74d814aafb31ed625e18105ea121538de196683105f4a463b58fe0"
+    },
+    {
+      "id": "COMP-352bfe4ae10b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "89754388e7c7a6eac81342a9daef98d6657e6b7a76dddd0b18b78d7fc5814c5d"
+    },
+    {
+      "id": "COMP-35d10afc7b2e",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "da5c4776debb406f043ccdb2b4ef4501d91109c542d1acbb9c7a00af29cfca60"
+    },
+    {
+      "id": "COMP-36a8fc66878c",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "27b1221088507d990761e1c7c0edc7054ae7bbc863c7b7b880b2fd95d82c8a7a"
+    },
+    {
+      "id": "COMP-370c78788f53",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4a6c3082ea38dfac314a2f6b40e5d568dbeb59a4dbcd622785fc51287634de99"
+    },
+    {
+      "id": "COMP-37b263c18677",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "2eeec16dba03091153575f72a4da7bed6dcb0f484274c517e94676dda540af15"
+    },
+    {
+      "id": "COMP-383b2c52dfb2",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "bf5073db4de8932077d362c5aa85a85cf36dc46ce5f673406440e6baa0249292"
+    },
+    {
+      "id": "COMP-38ce52d76d48",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "af6435c8c0af1768f3ada9bcea89f6f4a2dad707e3d6828b3ffea0dd0c062fe8"
+    },
+    {
+      "id": "COMP-390841d29c12",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "dbd0fe6ddd078f3a6474ef9a43c9e303a22e57f1e2a12a315947800b08ece368"
+    },
+    {
+      "id": "COMP-3983f93fe9ee",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "97ad6f418928f5ec448383e1bcc691f1623ef02e53e5c520b291944021fe403e"
+    },
+    {
+      "id": "COMP-3a955237b906",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "ccedf986f539a24e6b7ec050b8c45390e430cde80b279af25c081fc796ee48c5"
+    },
+    {
+      "id": "COMP-3b4c33096987",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0f313e7647a54fc64a91fa9c16a77610ac3adc9c39aecc44d6b1a980ec414d73"
+    },
+    {
+      "id": "COMP-3b9914a2ac06",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "59ebc5603ba87a26518daaadce1a11370f9fba5998866c8a83c101f405065806"
+    },
+    {
+      "id": "COMP-3bf7dbcf9fef",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "fdb706dbd352480552c7e2ed8e9c33bfb859fd1b3379d4e445634400ece42b99"
+    },
+    {
+      "id": "COMP-3c337d577a08",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6d2386d78b94bc4394940a3d635004ea61a1e86801c8ca20a59ed9a7edaa7c72"
+    },
+    {
+      "id": "COMP-3c40bce2a32d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c1624d111485cb61ebcba8d1836b1c8af60c028a3c2eb910c1b5b102fa902606"
+    },
+    {
+      "id": "COMP-3ca0e9a59f74",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "19a7d3221aecb99d20077f4b9cddc87bb06356ae330f040901654fd071204f9f"
+    },
+    {
+      "id": "COMP-3d3ebea41e23",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4bca6a4e8e711fc9683479e0c55c44e806f8a117b2fcc9e0ec2a5aa8ee94b4cf"
+    },
+    {
+      "id": "COMP-3e717f7fcbe1",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "d5a9248e96ff8b8ca1df0ad56410097530be77a52444855d68425b8d3f4289ad"
+    },
+    {
+      "id": "COMP-3e9960684215",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "66c86cc9204e31696ff1fd517a93b8a253d511a3bd1d450d8afc99ce372b9f6b"
+    },
+    {
+      "id": "COMP-3f9f133ebee5",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c9bda1485f252fe7819aaccd43ab39734282d3e277a2a1c90b0ea8c549c4feb7"
+    },
+    {
+      "id": "COMP-40bdfd40a3d3",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b1fba47a5534ee0c46ad3a8f27d69a50593b73fcd70442115d325b09ee427b5d"
+    },
+    {
+      "id": "COMP-40d926ee3b3a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "9e0eaf58cfd0a391259c03ea649771d6119096f328af725cec587cd13fdffdd0"
+    },
+    {
+      "id": "COMP-40f70c978327",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6292d9467eef6ceeb6718af9792ea2ed0860fc42a721639ca7f0c66ed1b1e9c0"
+    },
+    {
+      "id": "COMP-4129c54fee65",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "1f0b49ede90e1f88093edb0424934b6524826372e64afa3668bbafec1ffa7236"
+    },
+    {
+      "id": "COMP-416689440d27",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "d4fe13241aa87987fbb30ceb2008e9de70c99cdccc7348f709cf47d2e5b2ae83"
+    },
+    {
+      "id": "COMP-42497b1c87d6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "56117860cf9d35313edcdfb3628106e07f6a5a2bc442313a3dd75b79a9fc2a4b"
+    },
+    {
+      "id": "COMP-42fb6d85c400",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "09526f93060934cb3e16bb9530041648811a719e2c0452b2f6c1e2baf2c6dd48"
+    },
+    {
+      "id": "COMP-4308a02ccbd5",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "38095cb2930363f31e76ea1b43e561469bd4840f782eb5ae2d6047fa84dbb711"
+    },
+    {
+      "id": "COMP-434fb7fbab36",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a2e5cdc7ec3d9258f8e307d3adb9d54404f002fdccdee79560571ccf3bb684c0"
+    },
+    {
+      "id": "COMP-455436df97a7",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c557494e9875441af0c8ac7d6a43d3a0cefadac0eb265ff166ce7e218df46e3c"
+    },
+    {
+      "id": "COMP-4c2fdd1299ef",
+      "code": "complexity/function",
+      "reason": "Refresh baseline hashes after UX overhaul and Pi steer optimization",
+      "sha256": "974142dfeda28b61ea18c56930813669fdfd36733933558691810b010a48a978"
+    },
+    {
+      "id": "COMP-4c467a9f29c6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ea68c4dbdd8c534ba344a99ee5a535fc2ae16cf471128dab0de8bd36be89c838"
+    },
+    {
+      "id": "COMP-4e9e925c0f02",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "59a2e1b48dd93178ebd8581ed1c90dffb276d2787c44637a6a9245f1506a77e5"
+    },
+    {
+      "id": "COMP-4edc4bcea691",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "72be7ee246a21c3eb2314d9ee5e2439b87292f3baaa74d1d33d974f3602ae8ce"
+    },
+    {
+      "id": "COMP-4efa960c5c55",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "23f6d995d9bfe0883c790d8b8a84e81f25265465ea11126eff9e6ba2790e34ab"
+    },
+    {
+      "id": "COMP-504df41cd0fe",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "9417864fdfe176568777171b50dd9ed802f285ca4b66891e34a37aac0fbad705"
+    },
+    {
+      "id": "COMP-517ba3fc25c5",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b75c77cd060bbc1834c2e02037f6c0bb020b742605f9a1063e29d0e42450aa07"
+    },
+    {
+      "id": "COMP-51ca79d45fb8",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "8e770b2c9ddb0bc069afed79c3e0a17b97db074d10b87b0f101aafd81e58e439"
+    },
+    {
+      "id": "COMP-5379a6b1b9ad",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "cf076d087a18cccf0eecb45c326be58e376e2b6a9ce4b124dadae4f72d66e95a"
+    },
+    {
+      "id": "COMP-53b8968a4629",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "36f937cdf0362cc7c7a010187d168381fbdb25a7380a59c658d6d2eeea27c25a"
+    },
+    {
+      "id": "COMP-5438efffd872",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ffafc55cf4182f951cebe69fd29ff0ad1451223fd75e982d84e6ef1283a1075c"
+    },
+    {
+      "id": "COMP-558f719cd896",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "051097e35c6c4edee513fd3af1a9a276e86b91f38010077e4408b97e32f2a7ed"
+    },
+    {
+      "id": "COMP-55b2a82cdbaa",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "95c54283ca847daf2f07f345861925c1ddb36b0d2b8776cba0971d3b3be79cec"
+    },
+    {
+      "id": "COMP-56d50713e307",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4ccab9ee1689a2e6b8ccb51c82dc611cd9f1eb81533cab62d8731d95ced6f50e"
+    },
+    {
+      "id": "COMP-5792abd69dba",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "2d072582286c74ea079a209ebad73a6c7f8ff728fcb83fe43b951d1f1f56a8c3"
+    },
+    {
+      "id": "COMP-58a3c78cbd25",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "7f718ee0e306eb9a768291bb155d6a4077ff75ea4f71776fb6d62479676a0a7a"
+    },
+    {
+      "id": "COMP-58bde65ec5f7",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "434b6fe3447ae89177f5fe2dc4cbb35313251d5d15477ad004ebb4f865fa3f1e"
+    },
+    {
+      "id": "COMP-58df28c18866",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f64a682d104017db67bf86df65d773e2b07c7f06fadf59c99fabcf0193bc5afe"
+    },
+    {
+      "id": "COMP-5a0708999d8e",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "1e6150533e47ac45c5205d176e65c1c9b3c42ca3ce42b9198a713edc64fc03cb"
+    },
+    {
+      "id": "COMP-5a869b59de83",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "5998aac8be0a7a232281cae661f89defec5526ef314218ee0f2245b84622bb2d"
+    },
+    {
+      "id": "COMP-5b74f73a278c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "7296db17a2f9483c6f2151b6573e507abc58d0927b12bea21779c3b76c98ca19"
+    },
+    {
+      "id": "COMP-5b9c3b26321e",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a889e40f802f739783426468486de51366805874400328fbdf0a9f3056b0a413"
+    },
+    {
+      "id": "COMP-5c2110902c36",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0431e1c95f3d1f45092fe00477acc59b9e0772100f55103aa556a10fb440cc85"
+    },
+    {
+      "id": "COMP-5c7d0911db7d",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "ad3acedc1c040b864511c59741666c1d3d6690ff9095d4351812a9eb114fe5ff"
+    },
+    {
+      "id": "COMP-5c922769c149",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "14debbbbdf1fc687a2b15f39bd0120aaaa0a5e4c996c58d170ee5b748d866196"
+    },
+    {
+      "id": "COMP-5cb91a8f1f07",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "087da0a77e17d5b5ba20d522e5013a2791c44e90bb4d4c0fceca77114e1c2fd8"
+    },
+    {
+      "id": "COMP-5d952cde2633",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0c4e3afc087ea04aa2d5a628e66004c5cf09a5853a941db02013f8f4fd983ea3"
+    },
+    {
+      "id": "COMP-5f35fbdaa7c4",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "931bd4aefa80b45bbd1cce44a76db23b75fb2171e18a1738774cac7b2436deca"
+    },
+    {
+      "id": "COMP-5f8fe17fff8e",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c3e8785407939fde96483661779090c5151313d18202a75a671a1ccd97818a2b"
+    },
+    {
+      "id": "COMP-5fae76400d94",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b9f0587de1764986706d1b332bef68cfaffee7bc38ecc586367bb746c59bf9ce"
+    },
+    {
+      "id": "COMP-5fcad4d8fb5a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f8676f0cc2013029633306602005bfb24a3bd9da2e37b95d3645e669e203461c"
+    },
+    {
+      "id": "COMP-6143ab313628",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "65d7c28b1044ced4a41634d9951afbc842caaaaa7c6cd42433c252bf79bae801"
+    },
+    {
+      "id": "COMP-6187b48b5904",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "108d689fd23baef8e980c9de964d14f49d3fe75f4ca65962911ca74d08cc7d9b"
+    },
+    {
+      "id": "COMP-619204384f9a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "e422b49b7b578b5f03179f87c4f51a734da03f2239b346d977cfcdb70eadc8cf"
+    },
+    {
+      "id": "COMP-63cc8f3f24fe",
+      "code": "complexity/function",
+      "reason": "Refresh baseline hashes after UX overhaul and Pi steer optimization",
+      "sha256": "71535a8f29154cbc0c82684f7fc89490395617b643c0b66f69639a94345f246d"
+    },
+    {
+      "id": "COMP-6400fb5f7d2d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b4d78530b31e33895c852c6ca66ad49c7c59532c3c9b0b0a93a8386976b45481"
+    },
+    {
+      "id": "COMP-640ce3405806",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4cdc5fdef77fae70a0a07981b02cfaab62d3b88c4a434e7dff242aa50f8c736f"
+    },
+    {
+      "id": "COMP-644666bc2d41",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "bfe66e6d9bd5d274917eca6f25eec4f73838acd6b6de5c86e3cf56c083405321"
+    },
+    {
+      "id": "COMP-650a2fbd79df",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "28ab4d98830dccfb54155825ba918a0a1339e82b9632fef57d19dab19bf7e27c"
+    },
+    {
+      "id": "COMP-66f99583fdf2",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "3ddf67fec72bc77d1da4da32c13a0aeb6e80189afcbb63871d0e5ae7e6995f20"
+    },
+    {
+      "id": "COMP-67fcc3b28eb2",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a4fcca7fc0f8c636b11756a2486e85c5bd7284e47072fc389c29617dbc43f225"
+    },
+    {
+      "id": "COMP-6a755ab3fa44",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "89bf76448a0cd65a93349c90cb4f75d51a00d323cf5e6eeb7a28b4c3f051cf7d"
+    },
+    {
+      "id": "COMP-6b306de11712",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "20cddfc5112bfe9b7f7228457c07ade5be058d3d57907bdbd9f962e8b11ce9c0"
+    },
+    {
+      "id": "COMP-6bdea17a8f90",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "96fb2521ab6e96a755f19c6fe0365d0652070830cf3e0a0c470452f108fe94e9"
+    },
+    {
+      "id": "COMP-6c16bf5965f6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "7b1d009b5f9958055e309690bb63cc394ba8d7be67d3d44499a5f6806906a71b"
+    },
+    {
+      "id": "COMP-6c5dd8901d57",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0cd9d8460a0af01396182be2520ab31efd1e12d27bd4cd330fde27720b8945f5"
+    },
+    {
+      "id": "COMP-6e6c67475c47",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b1e23ab848744c538ff126cb2725ec924fdde342186679b72a49a40a2ac7caba"
+    },
+    {
+      "id": "COMP-6f656a3f7572",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ef71d682f92b43273a8bd1fc50c520392aaceac32db70cb6ce023b5705d02790"
+    },
+    {
+      "id": "COMP-6ff42cff3663",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "11cb1229395d7acecf69ce987674a1c24f4f33a66ea2847b8916a5ac915b94c2"
+    },
+    {
+      "id": "COMP-707354906d7b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "955827ef0768282b61e0edd9102539f2c1fc8d4ed7a9ba3cb515403496b9b3db"
+    },
+    {
+      "id": "COMP-7119ac2ef61e",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "4f0759fce24fe63387741c5cd0db7390e72926b9ccea5d69e76af6f9ade57e82"
+    },
+    {
+      "id": "COMP-71239769bc8c",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "f1acd4221849cd49fab9f234108542a59410d78c8f88f500e85a392fdfe1810e"
+    },
+    {
+      "id": "COMP-71605eb0f916",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "288cd0adf16b69825b2e749575c38f55603e07323e18df8121c27ea0116ae01e"
+    },
+    {
+      "id": "COMP-728c97b6231c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "47b52464cabc1ba4279c68a96ae7020c9917c9bc71b24a6d5766f3cb58af2c2d"
+    },
+    {
+      "id": "COMP-736e59b75e23",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "0fa4b515f826cbd91b2dfd00e84346c71468d251474e1e14e63e400ed5fb15b0"
+    },
+    {
+      "id": "COMP-7483556ea737",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "ca263ea397b74b80ae98a527dac0470890c8ed968c89e6c69bf3ede70075c900"
+    },
+    {
+      "id": "COMP-74b7499a0eab",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "38ce090e92906fb70527466fe12e3ff06619d3e4f53bb882126e4f4d79f515a3"
+    },
+    {
+      "id": "COMP-7547311e7909",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "e7fbe8580d55f05fdff3c3393cda5d4853b6da3ec3604a1bdd58db3267937cf5"
+    },
+    {
+      "id": "COMP-758084fc5c40",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "45cf60e64515d7e9212657ea81f5ec926c41bf459b8d07385698eefb15cdfdfc"
+    },
+    {
+      "id": "COMP-75d7013d0c8d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "116814c7244403af582b0fbdb71d61d03254fb35ff715bb603a994716ccecedc"
+    },
+    {
+      "id": "COMP-78fa61dde381",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b801c2b875dacd34fa2437de88d84d1945df4be04ec7e3da7502c1d90a4dd640"
+    },
+    {
+      "id": "COMP-790aa60a5c94",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b1872c8dbed534d365614b71e0a41b46b9c7f97fc94f68bb9fb02d62a537e4e9"
+    },
+    {
+      "id": "COMP-79ae846da2e3",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0d328c871b39cbbc3eb294c81174876e3ad1109c0117e8115f46f41dc0316dc4"
+    },
+    {
+      "id": "COMP-7ac058de4f1d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "9df905888f6f381dec69c5a976d0ff2b6e7d48b0cebe50a94e9dba6bc517b7c2"
+    },
+    {
+      "id": "COMP-7d6548f4be86",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "06377fb0c29f204ea374dbcf88f0e6c8012c461ce12606e633f874c2a52b15ea"
+    },
+    {
+      "id": "COMP-7eb66940aeb4",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c91bd005655794cc1a069556d123da0dff29689914b8a7bf59b1809de5f8f1e3"
+    },
+    {
+      "id": "COMP-7f509b0a4114",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "23709ee9e08fd6310426e748e7c91863a67cb039b4d0bf7057dc8bea088068b8"
+    },
+    {
+      "id": "COMP-7f9c9c103d11",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "170ebc5bb3649d86e5fda450c0db8b21bc5ecde6f0d771a4e5535f9d9ca65d17"
+    },
+    {
+      "id": "COMP-806d8fe53bdb",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b94789ecca1d82fa8b2d8984fde12a01848079037b1aa265cec28b09406fb6b3"
+    },
+    {
+      "id": "COMP-815d2eedae7f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "2ac5c7bc6fc7d596f14fed400bba1d66c624547e4de9859a29f171ec69cf75ca"
+    },
+    {
+      "id": "COMP-81da98d9518a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "3f84c7965bea801fa9d3ef05700eb3913c68f0a4b469a4e1e0d99c98f440fb19"
+    },
+    {
+      "id": "COMP-82107e6b52a8",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "e95f9aecc8e328154317bb62b2b92309381bf01bfe11646fac9a1907f1931f54"
+    },
+    {
+      "id": "COMP-83cd043b258a",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "a452eafcdf25b556ec115ea007d882592b11b3f4d71b76ec74c0189a5822b06d"
+    },
+    {
+      "id": "COMP-83eaca25c043",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "be2c54b29f7b2f958c5230f15b0d63beb01e7b806680b578213d5431d217df96"
+    },
+    {
+      "id": "COMP-840feb5d411a",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "bed033802696ac21d2b5ef5b17a4b3f5384bd8141c848456b895054c5dcc6685"
+    },
+    {
+      "id": "COMP-84dbec1aba7f",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "ed8444c60e08c6afd73abf116c1e5735964c3944aff04cfe9e557f34b8202859"
+    },
+    {
+      "id": "COMP-859a21590f09",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a7262c01d3d12d31703b17d18519b65ff8d4de86665c87511e7c5ef267e68e51"
+    },
+    {
+      "id": "COMP-85db158e79a0",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4c11b9d47b4942515b5b26f3a4828518ed44e340f0109dbb78b6b6792d4416ce"
+    },
+    {
+      "id": "COMP-87315992b2f1",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ec5ab7a4664e8294674362520bae30d504d875fa085c7f3edeba838763ccab9a"
+    },
+    {
+      "id": "COMP-874bec370a67",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "7e4d3f10c89a8946cac05a62dbf585bc9d3d6bf8e91695f7997e2482bbae074f"
+    },
+    {
+      "id": "COMP-87f4af3d56cd",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "bda38e8f7f67d85dfbcdac582a7d711de829ee1f882ec098834e950feedc3ed4"
+    },
+    {
+      "id": "COMP-8892d2f2e6a8",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "1d020534fd84bddad7e443d6c9c341ec1d61bb0138c265986df8c7f212a1d00e"
+    },
+    {
+      "id": "COMP-89d881e29edc",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "ca76ece2db86cff9df78dd038cc6488e71905fa8697290a4f9ff8414f474ad56"
+    },
+    {
+      "id": "COMP-8ba8ee781088",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "2e3623daf780d03a63f7d385fe33cdc6145656b4611df6d29a59ab9d71a13000"
+    },
+    {
+      "id": "COMP-8bfa84b4f1af",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "7c705b01c6f04f39eeebee88ce2d2c5e8dfa741c6f9fff47f849a52516860ac8"
+    },
+    {
+      "id": "COMP-8c47d39eeffb",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "80b1b4023da5be704d20efab68f9de8bf9f9b17f2c7c7ce004e107e4449bb8c9"
+    },
+    {
+      "id": "COMP-8c9745ea3aa5",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "201b52eb7b524315e8ece8516cc52c32a2d04212935bfc9ba7e3c712c9f05c67"
+    },
+    {
+      "id": "COMP-8cb98e0ac0a9",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c3561def44cf52aeca7432d9e8c3df02e00b45c84c464e1f7ec5d58da598abb1"
+    },
+    {
+      "id": "COMP-8ce5093c79b4",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "e9b666560b27c84aeffa879ece35b4b743bb3bdb9102d82d359d71ca9276543a"
+    },
+    {
+      "id": "COMP-8d881a923fb0",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0820ea50311b307fd6ee6f53fc58e191c9d2315c5b5a217dcf9ba3dea6b51e7a"
+    },
+    {
+      "id": "COMP-8e01b577fede",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "6dc851bb46fc2cf7f3d70c2698ce58343530c0ce4723ad0fe4dae9af5f1e5836"
+    },
+    {
+      "id": "COMP-8ecfb6bb671d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "2dd9fc34166117493c29a6bf6e22a6fee8f92b571cd257e662f5a5e151b23ed2"
+    },
+    {
+      "id": "COMP-914deec78a99",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0891e24686a2db4324179abda4fc7e8dae10d1d572c57b269942b7eb93d9f483"
+    },
+    {
+      "id": "COMP-92468465c2de",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "518effd6f635a254d89afda3ac8f0b7cb18e44527c2202325b669efac40a7c5f"
+    },
+    {
+      "id": "COMP-9589889dfc3b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0216ab697af9089c0aa57d47b32a762c87213de10489bfa1d82f68c7857b9844"
+    },
+    {
+      "id": "COMP-959e2be91779",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "533d998cb648d7ede12ce143d678b6ab695aec1eae5f868fa6dff9fca748eeae"
+    },
+    {
+      "id": "COMP-95c08f4aea7d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b0516663ae72ddbd8ba3cc8e67ce6c59b093dd2bb7bebc311dc99d7a20404e8e"
+    },
+    {
+      "id": "COMP-9637ac5cc201",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "405686536691ad44a0c0e2f5e22b0009c674d5dec786093ee71490b24592212d"
+    },
+    {
+      "id": "COMP-9730800a08c0",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c2dc056cf8d5d802ed4a53f3141ea8f676fa8784681d382262a6db098e832835"
+    },
+    {
+      "id": "COMP-976d2eb6dca4",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "70e3f14741cc89b4dd20633d9af6ee75317a523be07860965af232f9ca1a7334"
+    },
+    {
+      "id": "COMP-9883eb564a10",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "332b25e111220d9b9e4954a657dda4c2c7e9c291b4f21127dec5a65080ca6ae4"
+    },
+    {
+      "id": "COMP-98a56547610f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f4db0ac21a3af4d97093f13e14993d9a446d0be8eb31293256840005461493da"
+    },
+    {
+      "id": "COMP-9aa2790d70ae",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ec5dbb709bb0b1a86eca48f43f3751bc44f6d3997b5a104277f2628f607e0b01"
+    },
+    {
+      "id": "COMP-9afce25b59e9",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "79625473b0b4a7f03aff3de54a3eea28a7c04bab2e12d7d3a02c7815d9dbc674"
+    },
+    {
+      "id": "COMP-9b99af619dc6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "d5943b3df814468eaf5e8abda709a72876c57ec92f52c00392d2db7440e1163f"
+    },
+    {
+      "id": "COMP-9c19682be47e",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c3f81a2154edb840f599176cfe5c60a06f283927b75e44c3e071e254c1808eca"
+    },
+    {
+      "id": "COMP-9c6553311d34",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a142bb26fee7aa92eb4affefb3049af5d6214265eb421c06a6a1e6f973078b31"
+    },
+    {
+      "id": "COMP-9c95329a87d2",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "36f1817447d8d2562174381a271a2ccdca522bb8219eb93a0193dc6c303815e0"
+    },
+    {
+      "id": "COMP-9ce613bc53c2",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8fe197998efef974c2f22bc7af99f286dcd510172ca427350509f6b3ffd4caed"
+    },
+    {
+      "id": "COMP-9d6ae4fdeb52",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "84177fb492d664d56834a77b9254c2fcf914ef7358d20329fdf8af27f80839de"
+    },
+    {
+      "id": "COMP-9da2a1253191",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "de4b00b2603ca18c0a14fc690426220df76bf63ef8915a1320066f25e05e05e1"
+    },
+    {
+      "id": "COMP-9eff0152db98",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8d03a48108e411212983c4ac072ff381226776f165d3ad5886f73b13300e11e0"
+    },
+    {
+      "id": "COMP-9f1e490750c0",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "67803e86a80614171b79384d242461d528c22c5fdaa65ac16f6b5f74300a9939"
+    },
+    {
+      "id": "COMP-a018e14128ec",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "40c01ad8d84f82ac7460e6a1fe30ef821e9162da40e7e187609ce084cf07666f"
+    },
+    {
+      "id": "COMP-a073733b5238",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "eab23a88538deafc8a9aff6b81f97e4cd777aab555c7ac60e35ee9cc56f4ac29"
+    },
+    {
+      "id": "COMP-a23c817cfbae",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f4898009945f38924b6fb803329e5a3a580eea87b4b73e8a4a2644cc244764c0"
+    },
+    {
+      "id": "COMP-a29b20e425b2",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8b7c002d36c9c5b462d675f3273e08cd1327ec0845810e69a6b61946fa7f950a"
+    },
+    {
+      "id": "COMP-a33f16f0d426",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6e1eab719a21e8f80e8706002e792061d5b1243eb38cf835c9fd2e2369b1df1a"
+    },
+    {
+      "id": "COMP-a3faa06c81b1",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ead52531fc2bba534d9a8ac4950990b50130aa430de0eb12db1245fc4c552b7d"
+    },
+    {
+      "id": "COMP-a52da0262b63",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8d85c0ba3f29cc2175b1b34b510fe19aae8bfb57336b150a8a19557e2c7c8be4"
+    },
+    {
+      "id": "COMP-a53d76f5dc66",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "d000dcfdbd4e9b4365e1cac2bdff621ae07f2acce958eb43579a1af44a247ff8"
+    },
+    {
+      "id": "COMP-a7b81f7adc90",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "bd4f301c66884e557fe80a1edea2dcf4c7710a59dddc9088f6beec8bbc7627c5"
+    },
+    {
+      "id": "COMP-aa6efc2f4551",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "1a11922e37f98bc20e3009d0774aeb2a59f39a6fd237da855a0a40507c59425b"
+    },
+    {
+      "id": "COMP-ab08e3db42b6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6e8d00879b9ac0692e73195b2ec7429ee7adc166e80f74f3a0b9efde39848d4c"
+    },
+    {
+      "id": "COMP-ab89cfea714c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "fc37853eef8f4df71e1cd8b3ca69ff19b220027e2375b8a6e36ce08a7b39eee5"
+    },
+    {
+      "id": "COMP-ae9bfe55550e",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c940676821e5c6a78bfa632bbbc6cfff1b74f3767af7f67ad2fcce57acb12787"
+    },
+    {
+      "id": "COMP-afa9195dcb46",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8517cde712a752d3b9622bc9cba1129d46d7064d72134ad599e8934b4832e35c"
+    },
+    {
+      "id": "COMP-b00a90f2857c",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "ee3b39535ccaa2ba5054161074913e603a04b843a098d978c3754d20090e2175"
+    },
+    {
+      "id": "COMP-b069cf76944c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "1d93ee4499f18e8e9d7138757d753e9a738b02d2f0a2c5ab9fee2d3debe7698a"
+    },
+    {
+      "id": "COMP-b115ce1cffaf",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "160075bb87a4a29c289a9ac1b208815f849c5ace7352f928d4936bfbc6c0aaa4"
+    },
+    {
+      "id": "COMP-b119d9dd18c8",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "5c953aaa7fc8e44d1b84ee0e161f994c54e006364e2103aa27c6f67a34a6898b"
+    },
+    {
+      "id": "COMP-b1a7c8c37a57",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "5492471ab0df3cc17b70768db6096f2d4d6030c4abac177c8fa5f2d18f2b54df"
+    },
+    {
+      "id": "COMP-b2ce5547c12f",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "8bad4796ac40d1bcf00aeaa858c536b6b02e87f832fac3a5f93f1987d382c6a3"
+    },
+    {
+      "id": "COMP-b2d9d2cf9945",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c9ea427e22692c05c5271bd0dc081a9dc8f7523c95e7df3e74d73d11528829e6"
+    },
+    {
+      "id": "COMP-b41fbe47ff30",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "82c65b8f6f716cf5480c8d9dfc4fe0c40f6900c71feb35934fb22e7b13888f5c"
+    },
+    {
+      "id": "COMP-b46684f1bd9b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "fd36765a37f0b353f4da3eaa4fac44317946a261550f5de5bdcd1347b57b425a"
+    },
+    {
+      "id": "COMP-b4da0691238b",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "0f037ca5bff9c8cda50a2fe49f2f305c8451deb2a2a67982ae7933bc5f9f174e"
+    },
+    {
+      "id": "COMP-b624e76b3493",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "4565987da6d4f9b1b6c9bc739f35c616b0079b7ec6305de1cb8bc886152bcb89"
+    },
+    {
+      "id": "COMP-b7601e149aae",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "7c908e08041965223e8c886d75cd56037880dfa8f3c29dd0c3e27a69d22917dd"
+    },
+    {
+      "id": "COMP-b79863bd9653",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "09cef95a0ce2dc0faf5bc36ddd549e3b3c9f867dd89ea74fca5fb1afde10cc4b"
+    },
+    {
+      "id": "COMP-b8302f392011",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "27168909fe5542981ae78f54369fa9ec902ab2708640a97a8f76320713e4337e"
+    },
+    {
+      "id": "COMP-b865776d6a6c",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "089ca2ef67f3dae480573d29289725735c370df37ff9569cc46f3f62044b301f"
+    },
+    {
+      "id": "COMP-b865e61ad54f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "cb0bfe7e4b116e2115aada9e1dc47125b5efbb11bb227217fd21d3180f253145"
+    },
+    {
+      "id": "COMP-b88e8980dc11",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "776cfcded1cb2fca54e65f97c5792fed69d920368df928f673ad964f3744c819"
+    },
+    {
+      "id": "COMP-b8bba585eb8d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "d9d6cc97eb62e88cd453b2066a5f3d0cc3eb5100adbd4e24405a54c8a7c5a5ff"
+    },
+    {
+      "id": "COMP-b95dc2cfa2b9",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "e40e016f1d118a63f89e4d2dc4adc7fc159c0e6b3fdc2d5282cdc5ce27d5b8d0"
+    },
+    {
+      "id": "COMP-b98606d8adc0",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "f15b166226e1334139c13c29c518af5d35760374429805ddb52d2b7c00c40ab9"
+    },
+    {
+      "id": "COMP-b9f309823a4f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "41d0fce6afcd164d119935075da6f0dc434c526229a46d129fd12f88665f12e3"
+    },
+    {
+      "id": "COMP-ba8b8362dc46",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "e01064695989d25432dd59c9f3b042703d865323fdbf0b62d01f89ffc0e27348"
+    },
+    {
+      "id": "COMP-baab0536ed24",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "fd652d148cca93eac1425d45d17b249485bc6df5c87df1315bfa790bc92bcd4a"
+    },
+    {
+      "id": "COMP-bb4f8aa394dc",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "48f75a5dc4a094a5e9e1bf164583a45a0b3bb5827ebd17b80b9676ce843666e4"
+    },
+    {
+      "id": "COMP-bb567a0d4b56",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c541ed15238cbdb78a35056b67fe6e5f0918b12e6ac5ebb8e106f75cc90454c6"
+    },
+    {
+      "id": "COMP-bb6f75d8425d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f4f554adfd9e777a6e988e7f46ee843dd9cdc1f82a96088b3f8f90541312dafb"
+    },
+    {
+      "id": "COMP-bb8583056859",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "7d4439e714fc1936addeb4d4ce09758f4c31bdd0ab1092aa5b787fce22f21785"
+    },
+    {
+      "id": "COMP-bc7d47a99b78",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "09e4554a8a39fdbe78abcb5e44e64e20115349bc8ec7aba71aadcfb3b75e21b9"
+    },
+    {
+      "id": "COMP-bcb85eb18ce1",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0921dd20a6c5f61675b6ab34caf518de1c756e40ac2af563f1fa22d314ece18d"
+    },
+    {
+      "id": "COMP-bdc7e10cf4dc",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "6e03294b254c46a821752e0829b489b636917ffd888af66a45cc38a3f95dbd23"
+    },
+    {
+      "id": "COMP-be2ed0e53331",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8906bae4383ef88e3da1dcc4cac5f9bb0d6a9bfd3197156b8243fd45954b2e6f"
+    },
+    {
+      "id": "COMP-be993448ee59",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6c3ccf0bd1504eb485362fa2ab6e86a0629c9eab2d238189f79e71a92bc1b1c5"
+    },
+    {
+      "id": "COMP-beb8043d2a30",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a08f1634007c74872f430331eaa1ddcc28a8e7889ee8d51c6b8596808ac8e73e"
+    },
+    {
+      "id": "COMP-bf2ea4c3a34b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "3b9e38c95a8073c44905d8088fb24e225ba8313cbee3b4662a3c29415737fb7b"
+    },
+    {
+      "id": "COMP-bff89f84b4eb",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "d1b3a6bba110208cbfd12955e82fa001957c6e3fe249c75c02346bcd41028841"
+    },
+    {
+      "id": "COMP-bffc37397d92",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8cff726af786d2ca189e2ac911165e332bc420af6df48363b263891ad84928cc"
+    },
+    {
+      "id": "COMP-bffd980ba1a4",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "044f4de075f36b5662e0b0532d3bd7f2c7718f77491bca7357da79cd9e4491f3"
+    },
+    {
+      "id": "COMP-c04312cbda92",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "4a9b5afff5acc5f489627a1f301d8b07350c4aa83c4eb59ea086ef2d38f8ac8a"
+    },
+    {
+      "id": "COMP-c0c8cb04f500",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "2b3e1ab080dba4eeaedc5af5543e797af56defacec9d24867023fe8665d9e663"
+    },
+    {
+      "id": "COMP-c2dc5b807eb1",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "0163592728ed43f27301469e1243f390544dbd0ccf2203420a15563273315cff"
+    },
+    {
+      "id": "COMP-c48951354be0",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a18366c9fbad138f6a8c9db815135a4aeffb679582d1d27cc7bbafd7ae46b4ec"
+    },
+    {
+      "id": "COMP-c577b346973e",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "845cb9838f486d6c9bf812c279cfc2b1165f68c4e7f63239b220de4803a84b61"
+    },
+    {
+      "id": "COMP-c5a036f3a863",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "43d918ac12f838463220a736a06e698cfc602475fb7197cee1956c010491dd1c"
+    },
+    {
+      "id": "COMP-c84745b52a94",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "fae94f00c4f601c7cf2ea4c2b9ed164bea6113bb1f106b460254776f49e9cafb"
+    },
+    {
+      "id": "COMP-c9ae96cc5bcf",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "bc6150de14eb783805d8a3d4b63a0ccb320434c6beecf105f96e86a594393b79"
+    },
+    {
+      "id": "COMP-c9dd4c81c6b4",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "29abccc8ba66eae731f3a0c78cf04703438bfb16404fc81c9ed45d47d9cc6edd"
+    },
+    {
+      "id": "COMP-ca6482102367",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "25c81dae773b4a4178075ba630a9afb2d9247feeafc3155d02e7ee922e9b4e5f"
+    },
+    {
+      "id": "COMP-cae594b34bd3",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "89c6d27cbb0254d8fa9d9549dc53c83149565c373d6f3f5ef6cd53dee2accea9"
+    },
+    {
+      "id": "COMP-cb06b3bf998c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "5d105322c1e0db59978c0fcf43cfdf91ada2c87683154c91cf78cc783e24ed50"
+    },
+    {
+      "id": "COMP-cd03dac43d85",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "dc2aa67cab11d5d0c3895caec535b2e4f2ce51a053298f193b05c3eed34cf207"
+    },
+    {
+      "id": "COMP-cfdd7aee97b1",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "1d4d3456b3a06f63c33b120e65ddb4c202380a8d095629632f447313efcb9fe6"
+    },
+    {
+      "id": "COMP-cffbaa67dc1a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "bca33c355865d518d50b1d0d7108cf65ee6668d6e9da324d297dafddf0f86e27"
+    },
+    {
+      "id": "COMP-d015fb33c32a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "614850e60bab19cb9ec218d47aa38d082a623703977d252aa4fbac1ee984be1c"
+    },
+    {
+      "id": "COMP-d1fc60b1816d",
+      "code": "complexity/function",
+      "reason": "Refresh baseline hashes after UX overhaul and Pi steer optimization",
+      "sha256": "0f17ab3f15490d5aa0ab2dcce1a4ad12323912ab3f34a6eddccc75b8185da60e"
+    },
+    {
+      "id": "COMP-d21665d2b5d9",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "7f9a69ea8adba98a059a26a26229688e1f1507312a497d9b5bc7411ca15727c8"
+    },
+    {
+      "id": "COMP-d217af1f86dc",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "02005556b07f7c4e49084981c45a88edb021b3e8124e0975cb37267726df3aa1"
+    },
+    {
+      "id": "COMP-d2483ff52da9",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "151ceac28c760532a69d88c3970195a16e7c2a17abcf9a8636e8ff41dfbcae1c"
+    },
+    {
+      "id": "COMP-d263092026fc",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "29ab526a874eddd516878f03d1bd03f8094ec2c74962998333405306848f9776"
+    },
+    {
+      "id": "COMP-d27573db074d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "757a97697d35d6221af4b04883c0dc206c091aded86d635e94dd67aca588d79b"
+    },
+    {
+      "id": "COMP-d2b83b5ae7d4",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "e106e60198e9e2df3a80abedcaeee06dec10404734ac40e33e56637e3e97540e"
+    },
+    {
+      "id": "COMP-d30379b25815",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "70335aef3bd417ab854b2afdbfcde26fa6e118e85ed421a2b04a7392dde296be"
+    },
+    {
+      "id": "COMP-d4741fb7f7fc",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "d5c888c6df652e4cc54c0dd038ffb8952e83e420fab5deeebb87480b439bed1b"
+    },
+    {
+      "id": "COMP-d4f87420e795",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "3b56ba22fd816ef79b7c71ed8a7a8a1946990eba3f7fea4b75dcc57cab0b46c0"
+    },
+    {
+      "id": "COMP-d67fbe7dd063",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f9f683ce12ec64b3a9ccb9626bdf8487cef05d44fe4211d9ecaad347c74fe9f1"
+    },
+    {
+      "id": "COMP-d6c21ce0034d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "612d5c064f0ba224372cdbd01ba1cc31a1809ff855ea5c861741fe20c32d0cd2"
+    },
+    {
+      "id": "COMP-d6ca95d65cfb",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "e4503497f7065682fa71fa8a4a18a3105eb3be373687e8fe096a86c7922b15cc"
+    },
+    {
+      "id": "COMP-d6e68dd27b34",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a8c169347c6c8b40aa866aa7f5d596c8bb81e723c1c0ae3299bc3791e198e67e"
+    },
+    {
+      "id": "COMP-d71815c21cd7",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "18c6560b2d763722260f2dc7e3871f9e11a45f6369f22172418cfe7ccadbdcbf"
+    },
+    {
+      "id": "COMP-d72f03231757",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "d5d777666f17553f67d628668688a14f8af8219356d34162ff5a400bea8b8ae4"
+    },
+    {
+      "id": "COMP-d80d2c1edb1f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "bd1e67459307a8778674ade20a8be12b12d633a59aa5dce08f846fb738b98da9"
+    },
+    {
+      "id": "COMP-d9617b0718ba",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "7773ca8f586dc5edaaa0a53c1bc4b48a0341e6a4f7a4c57525cf39cf038ec556"
+    },
+    {
+      "id": "COMP-d99a7856d47d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "5d7ea3d8feafa1340e768e0e2e3d73f27b196c57e58be0d240b79f4da3493769"
+    },
+    {
+      "id": "COMP-da3af0a48b4f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "8b35be475bfbc003bdfc0b4023dd6d758d259f8859532c217afa42671ef428a1"
+    },
+    {
+      "id": "COMP-dadafdbe1bf6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "1d5987c9c32d4b4122558673b094d97c16373a013e4a6ff9a0b15c198265e54f"
+    },
+    {
+      "id": "COMP-dc3016241e22",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "d08711b6de7bc6dbfb7d255562ec5169f9db91baddb74909dff974fc697c7fbf"
+    },
+    {
+      "id": "COMP-dd11b641124d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "ddf84d35f92bc34f43198d5fec770a477733b5a1ae06fbce6617ddbad72ae8a5"
+    },
+    {
+      "id": "COMP-dd3ac80ccc43",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "25521e1688e256ce7edd5ed1af519fdbecb69b9e37fc2e704632f70405596106"
+    },
+    {
+      "id": "COMP-dd7075fa09d6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "862a08edd9f50135fdd99d1aa66bf1cba279544ddc78f0b5f5c8ac2852079c1f"
+    },
+    {
+      "id": "COMP-de43bce7ca29",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4728abbc5732ca62d287c5ab62406630b36cb7c44f8aa4c5acfb4d531c8610a8"
+    },
+    {
+      "id": "COMP-deacac29b26b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f3a82b5353f33439e8a04d79347cd72df9924444e10e73cba12bcb3cc15f19b5"
+    },
+    {
+      "id": "COMP-dedfc4b9a5e9",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "923a8eac5a476c148d17990f8446e44d08ab96c56aad166be7bdccbde3acee5b"
+    },
+    {
+      "id": "COMP-df10592293d9",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "5b87a2dd0a4e2ddc329cf8497d83557fefe35020d1f8c25a86f578bd344e118a"
+    },
+    {
+      "id": "COMP-df55d822f078",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "c0da6dca4b1de38ca38244333c00caa6b83df37d8c2984ddf33a8a42fbedb1c4"
+    },
+    {
+      "id": "COMP-e09a0f18f8a4",
+      "code": "complexity/function",
+      "reason": "Refresh baseline hashes after API-default and avatar changes",
+      "sha256": "ae17634e8840081ec9f24fcf4258a632412484dbec2d4671102cf1a509da3cc1"
+    },
+    {
+      "id": "COMP-e117cffb5e9a",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "7330a1df0bdeca3b0cc601ca6c5010612621ebfbe6b80eee7afc53bbc5424ec6"
+    },
+    {
+      "id": "COMP-e159c88d4bf6",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "9cdfe8c7a36f1601922bd3f6266ac4d77c3d28b07b59ad14052c8d0b45862461"
+    },
+    {
+      "id": "COMP-e1908b88f29b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a05d2554e434d21c5c5ff1c946cb872ac364305d85cecbb5cc35e1bad99b93fb"
+    },
+    {
+      "id": "COMP-e1b5c34ab1e1",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "2dd9b1caf6c1d4e9fb2435013ab4da86c2fa1bf3d3394a8ff0de20215bf35240"
+    },
+    {
+      "id": "COMP-e20b37871b90",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0417cc049c07388cf0c209a6d89c06cc2608e8607afef116d73189fed723f029"
+    },
+    {
+      "id": "COMP-e20fb868a26f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "898511c7df635b029af370a911736ea94472030f292c50b24dc69fbfd8144f62"
+    },
+    {
+      "id": "COMP-e230cd328964",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "507392b8039855c570927a5405fb1cb3d5d3ff4176a14132e6e6eec7d94214ec"
+    },
+    {
+      "id": "COMP-e471a1cfad11",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "5624f3a95638be96afe54373b94fdef8719bc526a207fc67fa8598037dcc4f04"
+    },
+    {
+      "id": "COMP-e486bcbca939",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "5c2e056ceef7f709cfb84a3ae3eea449d26422140f6a68df7158db44ea409066"
+    },
+    {
+      "id": "COMP-e48ec6e994af",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "dfaf663575ed4e8e28fb03d734e014a24087ceedbf66c1262a14058984a378dc"
+    },
+    {
+      "id": "COMP-e50b96b316db",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "5d492b6b9ef8c2d663b0e3ca01d4fb3ddf00e6590059861e6b948683e8d043e4"
+    },
+    {
+      "id": "COMP-e54cfeefe7fb",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "63bebbbce5e81136bf193309d447a1b716537247cda5c3c836e299223906a422"
+    },
+    {
+      "id": "COMP-e5c3db6204b6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f01ff79346779207f5110cf6feb9e048bf29c375dff107c1bf8660c643ffa9c6"
+    },
+    {
+      "id": "COMP-e618f779c7d0",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f85374b6e2bf38065876f08b2301ede0e08e14d57d7d2246b8f3b4404072bf15"
+    },
+    {
+      "id": "COMP-e68f9f63e3aa",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "ad7669fd47663a3b000ca96c32a0404ef6f7b86837e299bcedde2721ee6c68d8"
+    },
+    {
+      "id": "COMP-e76f4cb61d43",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b058a128a1fa234a2f9a9bc83093bf5874e4f260a6f82bd7babd78129a40e41e"
+    },
+    {
+      "id": "COMP-e7b2a27d54e3",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "949eb3dc8efe625d4c8b5db00ce4bd18b2f74b8db0c498d518f3be8fbb25ba43"
+    },
+    {
+      "id": "COMP-e7bd1783c301",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "5138cefdfc26017a152a5b910b3a68d4083c5f140d723773002d80f270e11061"
+    },
+    {
+      "id": "COMP-e812350f3460",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "342623eb05cb5572d043a40e9280fb593c3c63c62d9891e78244ffddc92ee065"
+    },
+    {
+      "id": "COMP-e82adef2bb09",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "290b042e6bf640255b98f0d3522b0107843d6ff9d3bde7c257609f61db39d4d2"
+    },
+    {
+      "id": "COMP-e9e6bda1eacc",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "ecd585d7f3f1bbba8db0d62025840ae9573728d30f9fb56a7909ced4e3613bd1"
+    },
+    {
+      "id": "COMP-ea29055a39d9",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "62b4e5111ab3cefc64fc0f4d4fe862f39061fe74c2019c3f1e0089b05abff31e"
+    },
+    {
+      "id": "COMP-ea849c0b73f2",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "d3b693e5c2b18488788191a76b05ad479e49eb5c658e3274903f2e1b19e7c6ed"
+    },
+    {
+      "id": "COMP-eaedd551460e",
+      "code": "complexity/function",
+      "reason": "Refresh baseline hashes after UX overhaul and Pi steer optimization",
+      "sha256": "11edea6b109a211d27ee82c4dd42af7f262628c5a41adc6c1d224f5f1b8ae265"
+    },
+    {
+      "id": "COMP-ec65cd1d048d",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "636ccaaa8a1aa34db8317c2a88c18fd796ca2784de94c88e00ab3ebf7ae1322a"
+    },
+    {
+      "id": "COMP-ede8cc589747",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "a2079136e6b50d21eec82561846d22541d084d1e3c295d9c2136942b5ae9f270"
+    },
+    {
+      "id": "COMP-ee4dbbddf209",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "53241848ce58ef8071396ad6dbe5f7b285c9a02e06a2017c22105ced6b6fbb86"
+    },
+    {
+      "id": "COMP-ef1fbebbab9b",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "6714350fe9c03569203e40f3639563fdb9c0e18370107b8d89a34fd169287e62"
+    },
+    {
+      "id": "COMP-f065db3ff3a2",
+      "code": "complexity/function",
+      "reason": "Refresh baseline hashes after UX overhaul and Pi steer optimization",
+      "sha256": "afec7b1ac4f06ea8ca4c688ce820fd3764316de3e140404cb1788bb74ede9a48"
+    },
+    {
+      "id": "COMP-f07080e5d3e2",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "e3ab4f0e07d4c391df9ca054bc879f0fd72b6513a810f1516db38edeec737f14"
+    },
+    {
+      "id": "COMP-f1922dbb0c25",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "fa7f8aebdbc73df35c0f612ceac71d53fbbf3e3d1363f19b10ed4dc33cbc2cdf"
+    },
+    {
+      "id": "COMP-f21f1179d1b5",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "2151350bed116e093e9678410a177946a4ca6b6165bffe412d1466335a08417b"
+    },
+    {
+      "id": "COMP-f2989dd5c3a6",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "9ed29ef514e692d27d2fdb56c9085ba5d7a5a3a8176a57139564151118771891"
+    },
+    {
+      "id": "COMP-f487740a554c",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4ff96649a8c6fc27b5698221706123c31cfa7837185e4629bc0b8e5995593f7f"
+    },
+    {
+      "id": "COMP-f566a872dafd",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "06b078919d8a83c6a1fc19c04e333d789e5f8471d53c5e779723ed94efaae087"
+    },
+    {
+      "id": "COMP-f5acfb20f713",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "20e730a9a990108cc8a5096fe8a0692a3c28e35ab550fe6c4600e5ee38069fb6"
+    },
+    {
+      "id": "COMP-f5d00ea0336e",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a8543ddca9070fbc08d74583c0a9b9cedcb19ad4897255426af97ca65437977b"
+    },
+    {
+      "id": "COMP-f720ec56b498",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "017465fa1d8be7956ab2098b31728f1983b43e7e506eb1a321f249fbd3ae3c16"
+    },
+    {
+      "id": "COMP-f78a37bf5363",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "f6e9b12f72e98d61a5dfa002e921f949501bc8653db1efbe3fc3591333988029"
+    },
+    {
+      "id": "COMP-f8dcca3bbcd4",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0f7980b05402174c591369593968a2b806c820c5a00be8a5662c85d86e265af1"
+    },
+    {
+      "id": "COMP-fc21f31d787a",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0cf3ec41e0da26d6fbd2b15f5fe70b76856342cb45fa6a673b28fdcd58979b9a"
+    },
+    {
+      "id": "COMP-fcc2f3ba2b5d",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "47f79774c8530b608b0f9bcaf5ef2aded864dc8ff0c62d337d3c59a7d74da3d9"
+    },
+    {
+      "id": "COMP-fcef27680dce",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "bcbec1611a709f3c5bea11e748b139d23b1e2f029c1e824bc6ec798f8f05d046"
+    },
+    {
+      "id": "COMP-fd0c9d2a5013",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "248eda8f77306a02096901e252c6e08f5a81323710da27814b831be81f417bb9"
+    },
+    {
+      "id": "COMP-fdf58de7df2f",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "a35f173cf41ee6d77be578c937ebc33a4768c4b020f4949475512e044c900889"
+    },
+    {
+      "id": "COMP-fe2f3ef4b6c1",
+      "code": "complexity/function",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "77f15fae519bb7ae205ee6d6d32192113497327089b5d22afcc0e21187a2772e"
+    },
+    {
+      "id": "COMP-fee89367334e",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "1beb0c60330794efae80a35af1e81999616e7882100121d60892b949ceda90dd"
+    },
+    {
+      "id": "COMP-ff8eb1a133c4",
+      "code": "complexity/function",
+      "reason": "Accepted as existing when the baseline was written; review before relying on it.",
+      "sha256": "797f9fff74b904333ac9f736deeebdea7225c55cc86e5c052424c46874616257"
+    },
+    {
+      "id": "COMP-ffde45c43e88",
+      "code": "complexity/function",
+      "reason": "Phase 2 completion baseline (0 new warnings, 0 errors, 0 cycles)",
+      "sha256": "45d436bcd0d3d3842e3f029428143fc078d091a4f7883deb9326db639cacaa1e"
+    },
+    {
+      "id": "COUP-1999a97d36fd",
+      "code": "coupling/concentration",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "0638e7119293883e624a856d884da0891588f5925112637c3729c1c6191a33b9"
+    },
+    {
+      "id": "COUP-1d5741719344",
+      "code": "coupling/internal-leak",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "1127c09565869d43b47b4296bc218196f62acbb4db4922a900545302bc56dd23"
+    },
+    {
+      "id": "COUP-226198a9520b",
+      "code": "coupling/internal-leak",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "b9729d372eb751f6f381f1470d76f0b74787230e51771d2fc6f319169845d8fe"
+    },
+    {
+      "id": "COUP-86a163ac8814",
+      "code": "coupling/concentration",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "064832a22065da9cc8f5f512c00d6ba596232d4a818a3bde523295242faaed20"
+    },
+    {
+      "id": "COUP-ebe977d10770",
+      "code": "coupling/internal-leak",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "4fc6ab33a569363a565b28ce987ee0f0e93ea764cf91ebe2ccd55df584ff2b7e"
+    },
+    {
+      "id": "COUP-fcbe506ee44f",
+      "code": "coupling/internal-leak",
+      "reason": "Post-Phase-1 baseline (0 cycles, 0 errors)",
+      "sha256": "cfa629bfca4f188e5930a8507a0a13ee146954f9db9480af18bb94047fe713b0"
+    }
+  ]
+}

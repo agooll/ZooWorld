@@ -1,0 +1,11 @@
+Zoo World (formerly Aster Personal Agent)
+Author: HYQ
+
+This project is an independent implementation inspired by OpenMausBot's
+interaction design. It does not use the OpenMausBot or MausBot names or mascot.
+
+OpenCode integration behavior was implemented after studying OpenMausBot
+(https://github.com/milind-soni/OpenMausBot), licensed under Apache License 2.0.
+No OpenMausBot source files are copied verbatim in this first version.
+
+OpenCode is a separate project with its own license and terms.

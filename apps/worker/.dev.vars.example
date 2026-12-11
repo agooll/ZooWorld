@@ -1,0 +1,5 @@
+# 生产环境务必替换，并同步设置 daemon 的 DAEMON_TOKEN。
+DAEMON_TOKEN=replace-with-a-long-random-secret
+USER_TOKEN=replace-with-a-different-long-random-secret
+# 仅允许这些公开 HTTPS 源（逗号分隔），默认禁止定时任务外部抓取。
+ROUTINE_ALLOWED_ORIGINS=https://example.com

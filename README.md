@@ -245,6 +245,6 @@ npm run check:archify      # Archify 架构门禁，需配置对应 CLI
 - [执行过程诊断说明](docs/执行过程诊断说明.md)
 - [群聊与运行交互优化记录](优化.md)
 
-## 许可与致谢
+## 许可
 
-本项目采用 [MIT License](LICENSE)。交互探索受到 OpenMausBot 等开源项目启发，项目归属及致谢详见 [NOTICE](NOTICE)；外部引擎、模型供应商及第三方组件遵循各自的协议和使用条款。
+本项目采用 [MIT License](LICENSE)。外部引擎、模型供应商及第三方组件遵循各自的协议和使用条款。

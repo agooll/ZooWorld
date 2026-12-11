@@ -1,0 +1,17 @@
+{
+  "name": "@aster/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node ../../scripts/check-runtime.mjs && wrangler dev --ip 127.0.0.1 --port 8787",
+    "deploy": "wrangler deploy --env production",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261106.1",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.158.0"
+  }
+}

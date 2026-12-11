@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#f7f8fa" />
+  <title>Zoo World 手机端</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f7f8fa;
+      --surface: #ffffff;
+      --text: #111827;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #0f766e;
+      --danger: #b91c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1217;
+        --surface: #181d26;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #263042;
+        --accent: #2dd4bf;
+        --danger: #f87171;
+      }
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    html, body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      padding: calc(20px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+    }
+    .card {
+      width: min(400px, 100%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px 20px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 48px; height: 48px; border-radius: 14px;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      display: grid; place-items: center; font-size: 24px; color: #fff; flex: 0 0 48px;
+    }
+    h1 { margin: 0; font-size: 20px; }
+    p { margin: 2px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+    input[type="url"] {
+      width: 100%; height: 46px; padding: 0 13px; font-size: 16px;
+      border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); outline: none;
+    }
+    input[type="url"]:focus { border-color: var(--accent); }
+    .btn {
+      height: 46px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600;
+      background: var(--accent); color: #ffffff; cursor: pointer;
+    }
+    @media (prefers-color-scheme: dark) { .btn { color: #0b1414; } }
+    .btn:disabled { opacity: 0.55; }
+    .row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+    .status { font-size: 13px; min-height: 18px; color: var(--muted); }
+    .status.is-err { color: var(--danger); }
+    .recent { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 12px; cursor: pointer;
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">🐾</div>
+      <div>
+        <h1>Zoo World</h1>
+        <p>连接你的电脑端或云端工作区</p>
+      </div>
+    </div>
+
+    <form id="connect-form" style="display:flex;flex-direction:column;gap:12px;">
+      <label>
+        <span>服务地址（HTTPS 域名 / 隧道 / 同 Wi-Fi 局域网）</span>
+        <input id="server-url" type="url" required autocomplete="url" placeholder="https://xxx.trycloudflare.com 或 http://192.168.1.10:8787" />
+      </label>
+      <label class="row" style="flex-direction:row;">
+        <input id="auto-open" type="checkbox" checked />
+        <span>下次启动 App 自动进入上次连接的工作区</span>
+      </label>
+      <button id="connect-btn" class="btn" type="submit">检查并连接</button>
+    </form>
+
+    <div id="status" class="status" role="status"></div>
+    <div id="recent" class="recent" aria-label="最近连接地址"></div>
+    <p style="font-size:12px;">提示：在电脑端 Zoo World 的「设置 → 手机访问」可一键开启 Cloudflare 临时公网地址或查看局域网 IP。</p>
+  </main>
+
+  <script>
+    const KEY_LAST = "zooworld.mobile.serverUrl";
+    const KEY_AUTO = "zooworld.mobile.autoOpen";
+    const KEY_RECENT = "zooworld.mobile.recentUrls";
+    const input = document.getElementById("server-url");
+    const autoCheck = document.getElementById("auto-open");
+    const btn = document.getElementById("connect-btn");
+    const statusEl = document.getElementById("status");
+    const recentEl = document.getElementById("recent");
+
+    function isPrivateHost(host) {
+      if (host === "localhost" || host === "127.0.0.1") return true;
+      if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+      if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+      const m = /^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host);
+      return Boolean(m && Number(m[1]) >= 16 && Number(m[1]) <= 31);
+    }
+
+    function normalizeOrigin(raw) {
+      const parsed = new URL(raw.trim());
+      if (parsed.username || parsed.password) throw new Error("地址不能包含账号或密码");
+      if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isPrivateHost(parsed.hostname))) {
+        throw new Error("公网请使用 https://，仅局域网私有 IP 允许 http://");
+      }
+      return parsed.origin;
+    }
+
+    function loadRecent() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(KEY_RECENT) || "[]");
+        return Array.isArray(arr) ? arr.slice(0, 5) : [];
+      } catch { return []; }
+    }
+
+    function renderRecent() {
+      recentEl.replaceChildren();
+      for (const url of loadRecent()) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "chip";
+        chip.textContent = url.replace(/^https?:\/\//, "");
+        chip.title = url;
+        chip.onclick = () => { input.value = url; void connectTo(url); };
+        recentEl.appendChild(chip);
+      }
+    }
+
+    async function connectTo(raw) {
+      statusEl.className = "status";
+      let origin;
+      try { origin = normalizeOrigin(raw); }
+      catch (err) {
+        statusEl.className = "status is-err";
+        statusEl.textContent = err.message || "地址格式无效";
+        return;
+      }
+      btn.disabled = true;
+      statusEl.textContent = "正在探测服务健康状态…";
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      try {
+        const res = await fetch(`${origin}/api/health`, { signal: ctrl.signal, cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      } catch {
+        // 即使跨源 CORS 阻断 fetch，仍允许直接跳转打开工作区由浏览器/WebView 正常鉴权
+        statusEl.textContent = "正在打开工作区…";
+      } finally {
+        clearTimeout(timer);
+        btn.disabled = false;
+      }
+      localStorage.setItem(KEY_LAST, origin);
+      localStorage.setItem(KEY_AUTO, autoCheck.checked ? "1" : "0");
+      const nextRecent = [origin, ...loadRecent().filter((u) => u !== origin)].slice(0, 5);
+      localStorage.setItem(KEY_RECENT, JSON.stringify(nextRecent));
+      window.location.href = `${origin}/`;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const saved = localStorage.getItem(KEY_LAST) || "";
+    const auto = localStorage.getItem(KEY_AUTO) !== "0";
+    if (saved) input.value = saved;
+    autoCheck.checked = auto;
+    renderRecent();
+
+    document.getElementById("connect-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      void connectTo(input.value);
+    });
+
+    if (saved && auto && params.get("reset") !== "1") {
+      statusEl.textContent = `正在自动重连 ${saved}…`;
+      setTimeout(() => { window.location.href = `${saved}/`; }, 450);
+    }
+  </script>
+</body>
+</html>

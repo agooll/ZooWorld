@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "include": [
+    "**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"
+  ],
+  "exclude": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/coverage/**",
+    "**/*.d.ts",
+    "**/.git/**",
+    "**/_archive/**",
+    "evidence/**",
+    ".diagnostics/**",
+    ".archify/**",
+    ".aster-workspaces/**",
+    ".test-evidence/**",
+    ".playwright-cli/**",
+    "dist-desktop/**",
+    "release/**",
+    "output/**",
+    "tmp/**",
+    "workspace/**",
+    "**/.wrangler/**"
+  ],
+  "typescript": {
+    "sdk": "bundled",
+    "requireProjectSdk": false
+  },
+  "roles": {
+    "test": [
+      "**/test/**",
+      "**/tests/**",
+      "**/__tests__/**",
+      "**/*.test.*",
+      "**/*.spec.*",
+      "scripts/test-*.mjs",
+      "scripts/harness-*.mjs",
+      "scripts/acceptance-*.mjs",
+      "scripts/probe-*.mjs",
+      "scripts/smoke-*.mjs"
+    ],
+    "generated": [
+      "**/generated-*",
+      "**/*.generated.*",
+      "**/vendor/**",
+      "**/vendored/**",
+      "**/third_party/**",
+      "**/third-party/**"
+    ]
+  },
+  "rules": {
+    "coupling": {
+      "concentration": {
+        "fileLines": 1500
+      }
+    }
+  }
+}
