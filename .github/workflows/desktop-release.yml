@@ -1,0 +1,75 @@
+name: Desktop Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish current stable version to GitHub Releases (otherwise build only)"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Verify version tag
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Stable version required" }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_NAME -ne "v$version") { throw "Tag must match package version" }
+          if (git tag --list "v$version") {
+            if ((git rev-list -n 1 "refs/tags/v$version") -ne (git rev-parse HEAD)) { throw "Version tag points to a different commit; bump the version" }
+          }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:updater
+      - name: Build NSIS installer and update metadata
+        run: npm run package:desktop:installer
+      - name: Verify release assets
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $installer = "release/ZooWorld-Setup-$version-x64.exe"
+          foreach ($path in @($installer, "$installer.blockmap", "release/latest.yml")) {
+            if (!(Test-Path -LiteralPath $path)) { throw "Missing release asset: $path" }
+          }
+          $feed = Get-Content release/latest.yml -Raw
+          $stream = [IO.File]::OpenRead((Resolve-Path $installer).Path)
+          try { $hash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData($stream)) }
+          finally { $stream.Dispose() }
+          if (!$feed.Contains($hash) -or !$feed.Contains((Split-Path $installer -Leaf))) { throw "Feed hash or filename mismatch" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZooWorld-Windows-x64
+          path: |
+            release/ZooWorld-Setup-*.exe
+            release/ZooWorld-Setup-*.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+      - name: Publish stable release
+        if: github.event_name == 'push' || inputs.publish == true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = node -p "require('./package.json').version"
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            gh release create "v$version" --verify-tag --generate-notes "release/ZooWorld-Setup-$version-x64.exe" "release/ZooWorld-Setup-$version-x64.exe.blockmap" "release/latest.yml"
+          } else {
+            gh release create "v$version" --target $env:GITHUB_SHA --generate-notes "release/ZooWorld-Setup-$version-x64.exe" "release/ZooWorld-Setup-$version-x64.exe.blockmap" "release/latest.yml"
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Release publish failed" }

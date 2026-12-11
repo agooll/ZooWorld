@@ -60,6 +60,15 @@ interface DesktopTunnelStatus {
   startedAt?: number;
 }
 
+interface DesktopUpdateState {
+  phase: "idle" | "checking" | "current" | "available" | "downloading" | "downloaded" | "installing" | "error" | "unsupported";
+  currentVersion: string;
+  installable: boolean;
+  version?: string;
+  percent?: number;
+  error?: string;
+}
+
 interface Window {
   asterDesktop?: {
     getInfo(): Promise<DesktopInfo>;
@@ -84,6 +93,12 @@ interface Window {
       status(): Promise<DesktopTunnelStatus>;
       start(): Promise<DesktopTunnelStatus>;
       stop(): Promise<DesktopTunnelStatus>;
+    };
+    updater?: {
+      status(): Promise<DesktopUpdateState>;
+      check(): Promise<DesktopUpdateState>;
+      download(): Promise<DesktopUpdateState>;
+      install(): Promise<DesktopUpdateState>;
     };
     apiKeys?: {
       status(): Promise<DesktopApiKeysState>;

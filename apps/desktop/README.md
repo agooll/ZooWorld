@@ -51,7 +51,18 @@ npm run dev:desktop
 - **开机启动**：桌面偏好包含 `autoStart`，默认关闭，可按需求设置；不等于保证所有后台任务在系统关机后继续执行。
 - **移动访问**：「设置 → 本机与设备 → 移动访问」可生成二维码。在本机模式安装 cloudflared 后可启动临时 HTTPS 隧道。默认服务绑定回环地址，仅显示局域网候选地址不自动保证 LAN 可达。
 - **任务持续性**：最小化到托盘时可保留进程；真正退出、关机、Daemon 断线时本机执行能力停止。远端状态可独立保留，未知副作用需确认再恢复。
-- **自动更新**：目前 README 不宣称已实现生产自动更新服务；安装包及实际更新流程仍需要专门发布和验收。
+- **软件更新**：正式安装版通过 GitHub Releases 自动检查更新，默认只检测、不自动下载或重启。
+
+
+## 远程版本更新（Windows x64）
+
+1. 先安装一次正式 NSIS 安装包。源码启动或免安装目录版没有更新配置时不执行自动安装。
+2. 客户端启动约 60 秒后及此后每 4 小时查询 `agooll/ZooWorld` 的 GitHub Releases，仅使用稳定版，不允许降级。
+3. 从系统通知、托盘「检查软件更新」或「设置 → 本机与设备 → 软件更新」查看版本、手动检查和下载进度。
+4. 下载通过 Release 元数据 SHA512 校验后才可重启安装；本地发现正在运行或待审批的任务时拒绝安装，用户确认后还需等执行服务退出。远端桌面使用本机系统菜单更新，远端网页无权触发下载/安装。安装失败时尝试恢复本机服务。
+5. 安装保留 `%APPDATA%/Zoo World` 数据目录，仍建议升级前备份重要数据。云端 Worker 和移动端仍需独立部署/更新。
+
+维护者发布流程：修改根 `package.json` 版本并同步 lockfile（如 `npm version patch --no-git-tag-version`），运行 `npm run test:updater` 与 `npm run package:desktop:installer`。发布工作流 `.github/workflows/desktop-release.yml` 在 `vX.Y.Z` 标签 push 时自动构建并发布正式 Release；也可从 GitHub Actions 手动运行，默认只构建 Artifact，主动选择 `publish` 才公开发布。发布必须包含安装程序、`.blockmap` 和 `latest.yml`，不得覆盖旧版 Release 的更新资产。当前安装包未配置 Windows 签名证书，SHA512 验证只校验相对于 HTTPS Release 元数据的完整性，不替代发布者签名；正式面向公众分发前应配置代码签名并进行两个版本之间的真实升级验收。
 
 ## 数据与安全
 

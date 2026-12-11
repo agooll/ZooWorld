@@ -1,5 +1,6 @@
-import { FolderOpen, Globe, Laptop, Monitor, Power, RefreshCw, RotateCw, Sparkles, UserRound } from "lucide-react";
+import { FolderOpen, Globe, Laptop, Monitor, Power, RotateCw, Sparkles, UserRound } from "lucide-react";
 import type { DaemonStatus, EngineInfo } from "../../shared/types";
+import { DesktopUpdateRow } from "./DesktopUpdateRow";
 import { SourceBadge } from "../SourceBadge";
 import { SettingRow, SettingsGroup, SettingsLead, SettingsRows, SettingsSwitch } from "./SettingsPrimitives";
 
@@ -115,9 +116,7 @@ export function SettingsComputerTab({
 
       <SettingsGroup label="版本与引导" anchor="device-update">
         <SettingsRows>
-          <SettingRow icon={RefreshCw} tone="slate" title="版本信息" subtitle="安装新版安装包即可完成升级">
-            <span>{desktop ? `v${desktop.version}` : "网页端"}</span>
-          </SettingRow>
+          <DesktopUpdateRow desktop={desktop} />
           {onOpenOnboarding && (
             <SettingRow icon={Sparkles} tone="teal" title="快速上手向导" subtitle="重新检查环境、代理与默认工作区">
               <button type="button" className="settings-inline-button" onClick={onOpenOnboarding}>打开向导</button>

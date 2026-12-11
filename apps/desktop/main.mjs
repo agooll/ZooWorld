@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { createDesktopApiKeyStore } from "./api-keys.mjs";
 import { createDesktopDueTicker } from "./due-ticker.mjs";
 import { createLiveIslandController } from "./live-island.mjs";
+import { createDesktopUpdater } from "./updater.mjs";
 import { grantRoomWorkspace, isRoomWorkspaceId } from "./room-workspaces.mjs";
 import {
   DesktopConfigError,
@@ -70,6 +71,8 @@ let localStateKey = null;
 let stopping = false;
 let quitting = false;
 let restarting = false;
+let updateInstalling = false;
+let desktopUpdater;
 let tunnelProcess = null;
 let tunnelStopRequested = false;
 let tunnelStatus = { status: "idle", provider: "cloudflared", available: false };
@@ -205,12 +208,20 @@ function launch(file, env, strip) {
   });
   return child;
 }
-async function stopChild(child) {
+async function stopChild(child, requireExit = false) {
   if (!child?.pid) return;
-  await new Promise((resolveExit) => {
-    const timer = setTimeout(() => { child.kill(); resolveExit(); }, 6000);
-    child.once("exit", () => { clearTimeout(timer); resolveExit(); });
-    child.postMessage({ type: "shutdown" });
+  await new Promise((resolveExit, reject) => {
+    let timer;
+    const exited = () => { clearTimeout(timer); resolveExit(); };
+    child.once("exit", exited);
+    timer = setTimeout(() => {
+      if (!requireExit) { child.kill(); resolveExit(); return; }
+      // During an upgrade prefer failing closed over overwriting files held by a live daemon.
+      child.removeListener("exit", exited);
+      reject(new Error("执行端未确认退出"));
+    }, 6000);
+    try { child.postMessage({ type: "shutdown" }); }
+    catch (error) { clearTimeout(timer); child.removeListener("exit", exited); reject(error); }
   });
 }
 function proxyEnvOverrides() {
@@ -396,7 +407,7 @@ async function startQuickTunnel() {
   });
 }
 
-async function stopServices() {
+async function stopServices({ requireExit = false } = {}) {
   stopping = true;
   daemonReady = false;
   dueTicker?.stop();
@@ -404,8 +415,8 @@ async function stopServices() {
   localStateKey = null;
   liveIsland?.stopStream();
   stopQuickTunnel();
-  await stopChild(daemon); daemon = undefined;
-  await stopChild(service); service = undefined;
+  await stopChild(daemon, requireExit); daemon = undefined;
+  await stopChild(service, requireExit); service = undefined;
   expectedOrigin = null;
 }
 
@@ -788,6 +799,46 @@ else {
     window.focus();
   }
 
+  async function confirmUpdateInstall(version) {
+    if (restarting || quitting || stopping) return false;
+    const active = mode === "local" && ((liveIsland?.getState()?.activeCount ?? 0) > 0 || (liveIsland?.getState()?.pendingApprovals ?? 0) > 0);
+    if (active) {
+      await dialog.showMessageBox(window, { type: "info", title: "稍后更新", message: "仍有任务运行或等待审批，请处理完毕后再更新。" });
+      return false;
+    }
+    const result = await dialog.showMessageBox(window, {
+      type: "question", title: "安装 Zoo World 更新", message: `立即安装 v${version}？`,
+      detail: "客户端将停止本机执行服务并重启。请先确认所有会话任务已完成，未保存的执行进度可能中断。聊天、设置与记忆数据不会由安装程序清除。",
+      buttons: ["稍后", "安装并重启"], defaultId: 0, cancelId: 0,
+    });
+    return result.response === 1;
+  }
+
+  async function showUpdateDialog() {
+    if (!desktopUpdater || quitting) return;
+    let state = desktopUpdater.status();
+    if (!["available", "downloading", "downloaded", "installing"].includes(state.phase)) state = await desktopUpdater.check();
+    if (state.phase === "downloaded") { await desktopUpdater.install(confirmUpdateInstall); return; }
+    if (state.phase === "available") {
+      const answer = await dialog.showMessageBox(window, {
+        type: "info", title: "发现 Zoo World 新版本", message: `v${state.version} 已发布（当前 v${state.currentVersion}）`,
+        detail: "仅下载更新，不会立即重启。下载完成后可以在此菜单安装。",
+        buttons: ["稍后", "下载更新"], defaultId: 1, cancelId: 0,
+      });
+      if (answer.response === 1) {
+        const result = await desktopUpdater.download();
+        if (result.phase === "downloaded") await desktopUpdater.install(confirmUpdateInstall);
+        else if (result.error) await dialog.showMessageBox(window, { type: "warning", message: result.error });
+      }
+      return;
+    }
+    const message = state.phase === "current" ? `当前 v${state.currentVersion} 已是最新版本。`
+      : state.phase === "unsupported" ? "当前为源码或不含更新配置的免安装版，请先安装正式 Windows 安装包。"
+      : state.phase === "downloading" ? `正在下载更新（${Math.round(state.percent ?? 0)}%）`
+      : state.error ?? "更新检查正在进行。";
+    await dialog.showMessageBox(window, { title: "Zoo World 软件更新", message });
+  }
+
   function setupTray() {
     if (smokeDirectory || tray) return;
     try {
@@ -797,6 +848,7 @@ else {
         { label: "打开 Zoo World", click: () => showMainWindow() },
         { label: "显示 / 隐藏灵动悬浮窗", click: () => { if (mode === "local") liveIsland?.toggle(); } },
         { label: "重启本地服务", click: () => void restart() },
+        { label: "检查软件更新…", click: () => void showUpdateDialog() },
         { type: "separator" },
         { label: "退出 Zoo World", click: () => { quitting = true; app.quit(); } },
       ]));
@@ -819,6 +871,35 @@ else {
       title: "Zoo World", backgroundColor: "#fff9e9", show: false, autoHideMenuBar: true,
       ...(windowIcon ? { icon: windowIcon } : {}),
       webPreferences: { preload: join(here, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+    });
+    desktopUpdater = createDesktopUpdater({
+      currentVersion: app.getVersion(),
+      supported: !smokeDirectory && app.isPackaged && process.platform === "win32" && existsSync(join(process.resourcesPath, "app-update.yml")),
+      load: async () => {
+        const mod = await import("electron-updater");
+        return mod.autoUpdater ?? mod.default.autoUpdater;
+      },
+      notify: (version) => {
+        if (!Notification.isSupported()) return;
+        const notice = new Notification({ title: "Zoo World 有新版本", body: `v${version} 已发布，点击查看更新。` });
+        notice.on("click", () => { showMainWindow(); void showUpdateDialog(); });
+        notice.show();
+      },
+      prepareInstall: async () => {
+        if (restarting || quitting || stopping || (mode === "local" && ((liveIsland?.getState()?.activeCount ?? 0) > 0 || (liveIsland?.getState()?.pendingApprovals ?? 0) > 0))) return false;
+        try {
+          await stopServices({ requireExit: true });
+          quitting = true;
+          updateInstalling = true;
+          return true;
+        } catch (error) {
+          log(`Update shutdown blocked: ${error.message}`);
+          await restart();
+          return false;
+        }
+      },
+      recoverInstall: async () => { updateInstalling = false; quitting = false; await restart(); },
+      log,
     });
     dueTicker = createDesktopDueTicker({
       getOrigin: () => expectedOrigin,
@@ -871,6 +952,7 @@ else {
           } },
           { type: "separator" },
           { label: "重新连接或重启服务", click: () => void restart() },
+          { label: "检查软件更新…", click: () => void showUpdateDialog() },
           { role: "quit", label: "退出 Zoo World" },
         ],
       },
@@ -878,6 +960,10 @@ else {
       { label: "显示", submenu: [{ role: "resetZoom" , label: "实际大小" }, { role: "zoomIn", label: "放大" }, { role: "zoomOut", label: "缩小" }, { role: "togglefullscreen", label: "全屏" }] },
     ]));
     ipcMain.handle("aster:info", (event) => { trustedSender(event, false); return desktopInfo(); });
+    ipcMain.handle("aster:update:status", (event) => { trustedSender(event, false); return desktopUpdater.status(); });
+    ipcMain.handle("aster:update:check", (event) => { trustedSender(event, false); return desktopUpdater.check(); });
+    ipcMain.handle("aster:update:download", (event) => { trustedSender(event, true); return desktopUpdater.download(); });
+    ipcMain.handle("aster:update:install", (event) => { trustedSender(event, true); return desktopUpdater.install(confirmUpdateInstall); });
     ipcMain.handle("aster:network-info", (event) => { trustedSender(event, false); return getNetworkInfo(); });
     ipcMain.handle("aster:preflight", async (event) => { trustedSender(event, false); return runPreflight(); });
     ipcMain.handle("aster:pick-directory", async (event, defaultPath) => {
@@ -1038,6 +1124,8 @@ else {
       return syncDesktopApiKeysToDaemon();
     });
     app.on("before-quit", (event) => {
+      desktopUpdater?.dispose();
+      if (updateInstalling) return; // installer owns the exit after both services have stopped
       if (quitting && !stopping) return;
       if (!quitting) {
         event.preventDefault();
@@ -1066,6 +1154,7 @@ else {
     await window.loadFile(join(here, "start.html"));
     reloadConfig();
     setupTray();
+    desktopUpdater.start();
     applyAutoStartSetting(desktopPrefs.autoStart);
     if (configError) {
       await showErrorPage(configError.message, configError.code);

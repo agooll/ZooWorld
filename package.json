@@ -23,6 +23,8 @@
     "build:launcher": "node scripts/build-desktop-launcher.mjs",
     "dev:desktop": "npm run build:desktop && node scripts/launch-desktop.mjs",
     "package:desktop": "npm run build:desktop && electron-builder --win dir --publish never",
+    "package:desktop:installer": "npm run build:desktop && electron-builder --win nsis --x64 --publish never",
+    "test:updater": "node --test apps/desktop/updater.test.mjs",
     "dev:web": "npm run dev --workspace @aster/web --",
     "dev:worker": "npm run dev --workspace @aster/worker --",
     "dev:daemon": "npm run dev --workspace @aster/daemon --",
@@ -46,6 +48,8 @@
     "asar": false,
     "electronDist": "node_modules/electron/dist",
     "npmRebuild": false,
+    "publish": [{ "provider": "github", "owner": "agooll", "repo": "ZooWorld" }],
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "artifactName": "ZooWorld-Setup-${version}-${arch}.${ext}" },
     "win": {
       "target": "dir",
       "icon": "apps/desktop/assets/icon.ico",
@@ -53,6 +57,7 @@
     }
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "miniflare": "5.20261104.0-beta",
     "ws": "8.22.0"
   },

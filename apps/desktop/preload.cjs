@@ -25,6 +25,12 @@ contextBridge.exposeInMainWorld("asterDesktop", {
     start: () => ipcRenderer.invoke("aster:tunnel:start"),
     stop: () => ipcRenderer.invoke("aster:tunnel:stop"),
   },
+  updater: {
+    status: () => ipcRenderer.invoke("aster:update:status"),
+    check: () => ipcRenderer.invoke("aster:update:check"),
+    download: () => ipcRenderer.invoke("aster:update:download"),
+    install: () => ipcRenderer.invoke("aster:update:install"),
+  },
   apiKeys: {
     status: () => ipcRenderer.invoke("aster:api-keys:list"),
     set: (profileId, apiKey) => ipcRenderer.invoke("aster:api-keys:set", { profileId, apiKey }),

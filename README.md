@@ -136,7 +136,7 @@ npm run typecheck
 npm run dev:desktop
 ```
 
-免安装目录版：`npm run package:desktop`，输出位于 `release/`。详细说明见 [桌面版文档](apps/desktop/README.md)。
+免安装目录版：`npm run package:desktop`；支持远程更新的正式 Windows 安装版：`npm run package:desktop:installer`，输出位于 `release/`。客户端定期检查 GitHub Releases，用户确认下载及重启后安装。详情见 [桌面版文档](apps/desktop/README.md)。
 
 ### 方式 B：源码一键启动 Web 工作区
 

@@ -26,6 +26,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Desktop updater tests
+        run: npm run test:updater
+
       - name: Unit tests
         run: npm test
 
