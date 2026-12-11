@@ -294,13 +294,15 @@ export function onBrowserSessionUpdate(env: WsEnvelope, message: Extract<DaemonT
   }
   if (!rawThreadId || env.daemonId !== env.ctx.primaryDaemonId()) return;
   const thread = env.ctx.thread(rawThreadId);
-  if (!thread) return;
+  const isPreviewScope = rawThreadId === "__default__" || (typeof message.turnId === "string" && message.turnId.startsWith("preview:"));
+  if (!thread && !isPreviewScope) return;
+  const scopeId = thread?.id ?? rawThreadId;
   const enriched: BrowserSessionState = {
     ...message.session,
     turnId: message.turnId,
-    threadId: thread.id,
+    threadId: scopeId,
   };
-  env.ctx.browserSessions.set(thread.id, enriched);
+  env.ctx.browserSessions.set(scopeId, enriched);
   env.ctx.publish("browser.session.upsert", { session: enriched }, false);
 }
 

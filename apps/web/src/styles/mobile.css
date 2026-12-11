@@ -762,7 +762,7 @@
   }
 
   .browser-url-input,
-  .browser-input-bar input,
+  .browser-input-sink,
   .browser-space-fields input {
     font-size: 16px;
   }

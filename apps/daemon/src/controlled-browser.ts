@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import {
   normalizeBrowserConfig,
+  resolveBrowserAddressInput,
   type BrowserActionKind as ProtocolBrowserActionKind,
   type BrowserChallengeKind,
   type BrowserConfig,
@@ -54,6 +55,7 @@ export interface BrowserPageLike {
   url(): string;
   title(): Promise<string>;
   goto(url: string, options?: { waitUntil?: "domcontentloaded" | "load"; timeout?: number }): Promise<unknown>;
+  setContent?(html: string): Promise<void>;
   locator(selector: string): {
     first(): {
       click(options?: { timeout?: number }): Promise<unknown>;
@@ -66,21 +68,30 @@ export interface BrowserPageLike {
   close(): Promise<void>;
   clickAt?(x: number, y: number, opts?: { button?: "left" | "right"; doubleClick?: boolean }): Promise<void>;
   hoverAt?(x: number, y: number): Promise<void>;
-  scrollBy?(deltaX: number, deltaY: number): Promise<void>;
+  pointerEvent?(action: "move" | "down" | "up", x: number, y: number, opts?: { button?: "left" | "middle" | "right" | "none"; clickCount?: number; modifiers?: number }): Promise<void>;
+  scrollBy?(deltaX: number, deltaY: number, opts?: { x?: number; y?: number; modifiers?: number }): Promise<void>;
+  keyEvent?(action: "down" | "up", opts: { key: string; code?: string; keyCode?: number; text?: string; modifiers?: number }): Promise<void>;
   pressKey?(key: string): Promise<void>;
   typeText?(text: string): Promise<void>;
+  getNavigationState?(): Promise<{ canGoBack: boolean; canGoForward: boolean }>;
   goBack?(): Promise<void>;
+  goForward?(): Promise<void>;
   reload?(): Promise<void>;
+  setViewport?(width: number, height: number, opts?: { deviceScaleFactor?: number; mobile?: boolean }): Promise<void>;
   bringToFront?(): Promise<void>;
-  startScreencast?(onFrame: (dataUrl: string) => void): Promise<void>;
+  startScreencast?(onFrame: (dataUrl: string) => void, options?: { maxWidth?: number; maxHeight?: number }): Promise<void>;
   stopScreencast?(): Promise<void>;
   mouse?: {
     click(x: number, y: number, options?: { button?: "left" | "right"; clickCount?: number }): Promise<void>;
     move(x: number, y: number): Promise<void>;
+    down?(options?: { button?: "left" | "middle" | "right"; clickCount?: number }): Promise<void>;
+    up?(options?: { button?: "left" | "middle" | "right"; clickCount?: number }): Promise<void>;
     wheel(deltaX: number, deltaY: number): Promise<void>;
   };
   keyboard?: {
     press(key: string): Promise<void>;
+    down?(key: string): Promise<void>;
+    up?(key: string): Promise<void>;
     insertText(text: string): Promise<void>;
   };
 }
@@ -119,6 +130,21 @@ const VALID_ACTIONS = new Set<BrowserActionKind>([
 ]);
 const BLOCKED_HOSTNAMES = new Set(["metadata.google.internal", "metadata.goog", "0.0.0.0"]);
 const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
+
+const BROWSER_START_PAGE_HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>新标签页</title><style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0f172a;color:#f1f5f9;display:flex;align-items:center;justify-content:center}
+main{width:min(560px,92vw);display:grid;gap:22px;justify-items:center;padding:24px 16px}
+h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.3px;color:#e2e8f0}
+form{width:100%;display:flex;gap:8px;background:#1e293b;border:1px solid #334155;border-radius:999px;padding:6px 8px 6px 16px}
+form:focus-within{border-color:#60a5fa;box-shadow:0 0 0 2px rgba(96,165,250,.22)}
+input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#f8fafc;font-size:14px}
+button{border:0;border-radius:999px;padding:7px 16px;background:#3b82f6;color:#fff;font-size:13px;font-weight:500;cursor:pointer}
+button:hover{background:#2563eb}
+.grid{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+a{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;background:#1e293b;border:1px solid #334155;color:#f1f5f9;text-decoration:none;transition:border-color .15s,background .15s}
+a:hover{background:#273549;border-color:#60a5fa}
+a strong{font-size:13.5px}a span{font-size:11px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style></head><body><main><h1>实时浏览器已就绪</h1><form onsubmit="event.preventDefault();var v=document.getElementById('q').value.trim();if(!v)return;var u=/^https?:\\/\\//i.test(v)?v:(/^[^\\s]+\\.[^\\s]+/.test(v)||/^localhost(:\\d+)?/i.test(v)?(/^localhost/i.test(v)?'http://':'https://')+v:'https://www.baidu.com/s?wd='+encodeURIComponent(v));location.href=u"><input id="q" placeholder="搜索百度，或直接点击下方站点" autocomplete="off"><button type="submit">前往</button></form><section class="grid"><a href="https://www.baidu.com"><strong>百度</strong><span>baidu.com</span></a><a href="https://cn.bing.com"><strong>Bing 必应</strong><span>cn.bing.com</span></a><a href="https://github.com"><strong>GitHub</strong><span>github.com</span></a><a href="https://www.bilibili.com"><strong>Bilibili</strong><span>bilibili.com</span></a><a href="https://www.zhihu.com"><strong>知乎</strong><span>zhihu.com</span></a><a href="https://www.google.com"><strong>Google</strong><span>google.com</span></a></section></main></body></html>`;
 
 function isBlockedIpHostname(hostname: string): boolean {
   const lower = hostname.toLowerCase().replace(/^\[|\]$/g, "");
@@ -254,9 +280,18 @@ interface ManagedSession {
   screencastActive?: boolean;
   engineLabel?: string;
   lastFrameUrl?: string;
+  viewportWidth: number;
+  viewportHeight: number;
+  deviceScaleFactor?: number;
+  mobile?: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  loading?: boolean;
+  userTakeover?: boolean;
   elements: BrowserInteractiveElement[];
   isInteractivePreview?: boolean;
   idleTimer?: ReturnType<typeof setTimeout>;
+  metaTimer?: ReturnType<typeof setTimeout>;
 }
 
 interface PendingHitlWait {
@@ -338,7 +373,11 @@ export class ControlledBrowserManager {
       if (!launcher) {
         throw new Error("BROWSER_UNAVAILABLE：当前执行机未检测到可用的 Chromium / Edge / Chrome 或 playwright-core 运行时");
       }
-      this.sharedBrowserPromise = launcher.launch({ headless: true });
+      const pending = launcher.launch({ headless: true }).catch((err) => {
+        if (this.sharedBrowserPromise === pending) this.sharedBrowserPromise = undefined;
+        throw err;
+      });
+      this.sharedBrowserPromise = pending;
     }
     return this.sharedBrowserPromise;
   }
@@ -349,8 +388,15 @@ export class ControlledBrowserManager {
       if (threadId && !existing.threadId) existing.threadId = threadId;
       return existing;
     }
-    const browser = await this.ensureBrowser();
-    const context = await browser.newContext({ viewport: DEFAULT_VIEWPORT, acceptDownloads: false });
+    let browser = await this.ensureBrowser();
+    let context: BrowserContextLike;
+    try {
+      context = await browser.newContext({ viewport: DEFAULT_VIEWPORT, acceptDownloads: false });
+    } catch {
+      this.sharedBrowserPromise = undefined;
+      browser = await this.ensureBrowser();
+      context = await browser.newContext({ viewport: DEFAULT_VIEWPORT, acceptDownloads: false });
+    }
     const page = await context.newPage();
     const firstTabId = page.tabId || `tab-1`;
     const session: ManagedSession = {
@@ -361,6 +407,8 @@ export class ControlledBrowserManager {
       pages: [{ id: firstTabId, page, title: "新标签页" }],
       activeTabId: firstTabId,
       ...(browser.engineLabel ? { engineLabel: browser.engineLabel } : {}),
+      viewportWidth: DEFAULT_VIEWPORT.width,
+      viewportHeight: DEFAULT_VIEWPORT.height,
       elements: [],
     };
     this.sessions.set(turnId, session);
@@ -380,7 +428,7 @@ export class ControlledBrowserManager {
         frameDataUrl: dataUrl,
         lastAction: "screencast_frame",
       }, session);
-    }).catch(() => { session.screencastActive = false; });
+    }, { maxWidth: session.viewportWidth, maxHeight: session.viewportHeight }).catch(() => { session.screencastActive = false; });
   }
 
   private serializeTabs(session?: ManagedSession) {
@@ -518,17 +566,51 @@ export class ControlledBrowserManager {
       turnId,
       ...(session?.threadId ? { threadId: session.threadId } : {}),
       status,
-      viewportWidth: DEFAULT_VIEWPORT.width,
-      viewportHeight: DEFAULT_VIEWPORT.height,
+      viewportWidth: session?.viewportWidth ?? DEFAULT_VIEWPORT.width,
+      viewportHeight: session?.viewportHeight ?? DEFAULT_VIEWPORT.height,
       profileMode: this.config.profileMode,
       ...(this.config.profileMode === "space" ? { spaceId: this.config.spaceId || "default" } : {}),
       ...(session?.engineLabel ? { engineLabel: session.engineLabel } : {}),
       ...(session?.screencastActive ? { screencastActive: true } : {}),
+      ...(session?.canGoBack !== undefined ? { canGoBack: session.canGoBack } : {}),
+      ...(session?.canGoForward !== undefined ? { canGoForward: session.canGoForward } : {}),
+      ...(session?.loading !== undefined ? { loading: session.loading } : {}),
+      ...(session?.userTakeover !== undefined ? { userTakeover: session.userTakeover } : {}),
       ...(tabs ? { tabs } : {}),
       ...(session?.elements ? { interactiveElements: session.elements.slice(0, 30) } : {}),
       updatedAt: Date.now(),
       ...extra,
     });
+  }
+
+  private async syncNavMeta(session: ManagedSession): Promise<void> {
+    if (typeof session.page.getNavigationState === "function") {
+      const nav = await session.page.getNavigationState().catch(() => undefined);
+      if (nav) {
+        session.canGoBack = nav.canGoBack;
+        session.canGoForward = nav.canGoForward;
+      }
+    }
+  }
+
+  private scheduleMetadataSync(session: ManagedSession): void {
+    if (session.metaTimer) clearTimeout(session.metaTimer);
+    session.metaTimer = setTimeout(() => {
+      session.metaTimer = undefined;
+      if (!this.sessions.has(session.turnId)) return;
+      void (async () => {
+        const title = await session.page.title().catch(() => "");
+        await this.syncNavMeta(session);
+        const isPaused = [...this.pendingHitl.values()].some((p) => p.turnId === session.turnId);
+        this.emitState(session.turnId, isPaused ? "waiting_human" : "running", {
+          url: session.page.url(),
+          ...(title ? { title } : {}),
+          ...(session.lastFrameUrl ? { frameDataUrl: session.lastFrameUrl } : {}),
+          lastAction: "remote_meta_sync",
+        }, session);
+      })();
+    }, 220);
+    session.metaTimer.unref?.();
   }
 
   private async dispatchClickAt(page: BrowserPageLike, x: number, y: number, opts?: { button?: "left" | "right"; doubleClick?: boolean }): Promise<void> {
@@ -546,9 +628,35 @@ export class ControlledBrowserManager {
     }, { px: x, py: y } as never);
   }
 
-  private async dispatchScroll(page: BrowserPageLike, deltaX: number, deltaY: number): Promise<void> {
+  private async dispatchPointer(
+    page: BrowserPageLike,
+    action: "move" | "down" | "up",
+    x: number,
+    y: number,
+    opts?: { button?: "left" | "middle" | "right" | "none"; clickCount?: number; modifiers?: number },
+  ): Promise<void> {
+    if (typeof page.pointerEvent === "function") {
+      await page.pointerEvent(action, x, y, opts);
+      return;
+    }
+    if (page.mouse) {
+      await page.mouse.move(x, y);
+      const btn = opts?.button === "right" ? "right" : opts?.button === "middle" ? "middle" : "left";
+      if (action === "down") await page.mouse.down?.({ button: btn, clickCount: opts?.clickCount ?? 1 });
+      else if (action === "up") await page.mouse.up?.({ button: btn, clickCount: opts?.clickCount ?? 1 });
+      return;
+    }
+    if (action === "up") await this.dispatchClickAt(page, x, y, { button: opts?.button === "right" ? "right" : "left" });
+  }
+
+  private async dispatchScroll(
+    page: BrowserPageLike,
+    deltaX: number,
+    deltaY: number,
+    opts?: { x?: number; y?: number; modifiers?: number },
+  ): Promise<void> {
     if (typeof page.scrollBy === "function") {
-      await page.scrollBy(deltaX, deltaY);
+      await page.scrollBy(deltaX, deltaY, opts);
       return;
     }
     if (page.mouse) {
@@ -559,6 +667,18 @@ export class ControlledBrowserManager {
       const g = globalThis as unknown as { window?: { scrollBy?(x: number, y: number): void } };
       g.window?.scrollBy?.(delta.dx, delta.dy);
     }, { dx: deltaX, dy: deltaY } as never);
+  }
+
+  private async dispatchKeyEvent(
+    page: BrowserPageLike,
+    action: "down" | "up",
+    opts: { key: string; code?: string; keyCode?: number; text?: string; modifiers?: number },
+  ): Promise<void> {
+    if (typeof page.keyEvent === "function") {
+      await page.keyEvent(action, opts);
+      return;
+    }
+    if (action === "down") await this.dispatchKey(page, opts.key);
   }
 
   private async dispatchKey(page: BrowserPageLike, key: string): Promise<void> {
@@ -825,9 +945,11 @@ export class ControlledBrowserManager {
     return true;
   }
 
-  private findSessionForRemote(turnId: string, threadId?: string): ManagedSession | undefined {
-    const direct = this.sessions.get(turnId);
-    if (direct) return direct;
+  private findSessionForRemote(turnId?: string, threadId?: string): ManagedSession | undefined {
+    if (turnId) {
+      const direct = this.sessions.get(turnId);
+      if (direct) return direct;
+    }
     if (threadId) {
       for (const s of this.sessions.values()) {
         if (s.threadId === threadId) return s;
@@ -836,48 +958,102 @@ export class ControlledBrowserManager {
     return undefined;
   }
 
-  /** 支持用户直接在预览面板点击、滚轮、输入、导航或随时打开可见浏览器窗口。 */
+  /** 支持用户直接在预览面板点击、拖拽、滚轮、直接键盘/IME输入、自适应分辨率与标签页导航。 */
   async handleRemoteInput(params: {
-    turnId: string;
+    turnId?: string;
     threadId?: string;
     input: BrowserRemoteInputAction;
   }): Promise<{ ok: boolean; error?: string }> {
-    const { turnId, threadId, input } = params;
+    const { threadId, input } = params;
+    const turnId = (params.turnId && params.turnId.trim()) || (threadId && threadId.trim()) || "remote-browser";
     let session = this.findSessionForRemote(turnId, threadId);
 
     if (input.kind === "close") {
-      if (session) await this.disposeSession(session.turnId, "completed");
+      this.lastUrlsByKey.delete(turnId);
+      if (threadId) this.lastUrlsByKey.delete(threadId);
+      if (session) await this.disposeSession(session.turnId, "cancelled");
+      this.onSessionUpdate(turnId, {
+        turnId,
+        ...(threadId ? { threadId } : {}),
+        status: "cancelled",
+        tabs: [],
+        viewportWidth: DEFAULT_VIEWPORT.width,
+        viewportHeight: DEFAULT_VIEWPORT.height,
+        userTakeover: false,
+        lastAction: "remote_close",
+        updatedAt: Date.now(),
+      });
       return { ok: true };
     }
 
-    if (!session) {
-      const resumeUrl = input.kind === "navigate"
-        ? input.url
-        : (this.lastUrlsByKey.get(turnId) ?? (threadId ? this.lastUrlsByKey.get(threadId) : undefined));
-      if (!resumeUrl) {
-        return { ok: false, error: "当前浏览器会话尚未打开页面" };
-      }
-      const checked = validateBrowserUrl(resumeUrl);
-      if (!checked.ok) return { ok: false, error: checked.error };
-
-      if (input.kind === "open_visible") {
-        const opened = await this.launchVisibleWindowForUrl(checked.url);
-        return opened ? { ok: true } : { ok: false, error: "未检测到可启动的本地桌面浏览器" };
-      }
-      session = await this.ensureSession(turnId, threadId);
-      session.isInteractivePreview = true;
-      await session.page.goto(checked.url, { waitUntil: "domcontentloaded", timeout: 20_000 });
-    }
-
-    if (session.idleTimer) clearTimeout(session.idleTimer);
-    if (session.isInteractivePreview) {
-      session.idleTimer = setTimeout(() => {
-        void this.disposeSession(session!.turnId, "completed");
-      }, 5 * 60_000);
-      session.idleTimer.unref?.();
-    }
-
     try {
+      if (!session) {
+        if (input.kind === "resize" || input.kind === "takeover" || (input.kind === "pointer" && input.action === "move")) {
+          return { ok: true };
+        }
+        if (input.kind === "new_tab") {
+          let initialUrl: string | undefined;
+          if (input.url && input.url.trim()) {
+            const resolved = resolveBrowserAddressInput(input.url) ?? input.url;
+            const checked = validateBrowserUrl(resolved);
+            if (!checked.ok) return { ok: false, error: checked.error };
+            initialUrl = checked.url;
+          }
+          session = await this.ensureSession(turnId, threadId);
+          session.isInteractivePreview = true;
+          session.userTakeover = true;
+          if (session.idleTimer) clearTimeout(session.idleTimer);
+          session.idleTimer = setTimeout(() => {
+            void this.disposeSession(session!.turnId, "completed");
+          }, 10 * 60_000);
+          session.idleTimer.unref?.();
+          if (initialUrl) {
+            await session.page.goto(initialUrl, { waitUntil: "domcontentloaded", timeout: 20_000 });
+          } else {
+            await session.page.setContent?.(BROWSER_START_PAGE_HTML).catch(() => {});
+          }
+          const snapshot = await this.readSnapshot(session.page);
+          session.elements = snapshot.elements ?? [];
+          await this.syncNavMeta(session);
+          const frameDataUrl = await this.captureFrame(session);
+          this.emitState(session.turnId, "running", {
+            url: snapshot.url,
+            title: snapshot.title || "新标签页",
+            frameDataUrl,
+            lastAction: "remote_new_tab",
+          }, session);
+          return { ok: true };
+        }
+        const resumeUrl = input.kind === "navigate"
+          ? (resolveBrowserAddressInput(input.url) ?? input.url)
+          : (this.lastUrlsByKey.get(turnId) ?? (threadId ? this.lastUrlsByKey.get(threadId) : undefined));
+        if (!resumeUrl) {
+          return { ok: false, error: "当前浏览器会话尚未打开页面" };
+        }
+        const checked = validateBrowserUrl(resumeUrl);
+        if (!checked.ok) return { ok: false, error: checked.error };
+
+        if (input.kind === "open_visible") {
+          const opened = await this.launchVisibleWindowForUrl(checked.url);
+          return opened ? { ok: true } : { ok: false, error: "未检测到可启动的本地桌面浏览器" };
+        }
+        session = await this.ensureSession(turnId, threadId);
+        session.isInteractivePreview = true;
+        session.userTakeover = true;
+        await session.page.goto(checked.url, { waitUntil: "domcontentloaded", timeout: 20_000 });
+      }
+
+      if (session.idleTimer) clearTimeout(session.idleTimer);
+      if (session.isInteractivePreview) {
+        session.idleTimer = setTimeout(() => {
+          void this.disposeSession(session!.turnId, "completed");
+        }, 10 * 60_000);
+        session.idleTimer.unref?.();
+      }
+
+      let needsFullRefresh = !session.screencastActive;
+      let scheduleMetaOnly = false;
+
       if (input.kind === "open_visible") {
         if (this.config.profileMode === "cdp" && typeof session.page.bringToFront === "function") {
           await session.page.bringToFront();
@@ -887,52 +1063,164 @@ export class ControlledBrowserManager {
         const opened = await this.launchVisibleWindowForUrl(session.page.url(), session.context, activePause);
         return opened ? { ok: true } : { ok: false, error: "无法打开可见浏览器窗口" };
       }
-      if (input.kind === "click") {
+      if (input.kind === "takeover") {
+        session.userTakeover = input.active;
+        const isPaused = [...this.pendingHitl.values()].some((p) => p.turnId === session!.turnId);
+        if (!isPaused) {
+          this.emitState(session.turnId, "running", {
+            url: session.page.url(),
+            ...(session.lastFrameUrl ? { frameDataUrl: session.lastFrameUrl } : {}),
+            lastAction: "remote_takeover",
+          }, session);
+        }
+        return { ok: true };
+      }
+      if (input.kind === "resize") {
+        const w = Math.max(200, Math.min(3840, Math.round(input.width)));
+        const h = Math.max(200, Math.min(3840, Math.round(input.height)));
+        const dpr = typeof input.deviceScaleFactor === "number" && Number.isFinite(input.deviceScaleFactor)
+          ? Math.max(0.25, Math.min(5, input.deviceScaleFactor))
+          : (session.deviceScaleFactor ?? 1);
+        const mobile = typeof input.mobile === "boolean" ? input.mobile : (session.mobile ?? false);
+        if (w !== session.viewportWidth || h !== session.viewportHeight || dpr !== (session.deviceScaleFactor ?? 1) || mobile !== (session.mobile ?? false)) {
+          session.viewportWidth = w;
+          session.viewportHeight = h;
+          session.deviceScaleFactor = dpr;
+          session.mobile = mobile;
+          await session.page.setViewport?.(w, h, { deviceScaleFactor: dpr, mobile });
+          const frameDataUrl = session.screencastActive
+            ? session.lastFrameUrl
+            : await this.captureFrame(session);
+          const isPaused = [...this.pendingHitl.values()].some((p) => p.turnId === session!.turnId);
+          if (!isPaused) {
+            this.emitState(session.turnId, "running", {
+              url: session.page.url(),
+              ...(frameDataUrl ? { frameDataUrl } : {}),
+              lastAction: "remote_resize",
+            }, session);
+          }
+        }
+        return { ok: true };
+      }
+      if (input.kind === "pointer") {
+        if (input.action === "down") session.userTakeover = true;
+        await this.dispatchPointer(session.page, input.action, input.x, input.y, {
+          ...(input.button !== undefined ? { button: input.button } : {}),
+          ...(input.clickCount !== undefined ? { clickCount: input.clickCount } : {}),
+          ...(input.modifiers !== undefined ? { modifiers: input.modifiers } : {}),
+        });
+        if (input.action === "move") return { ok: true };
+        if (input.action === "up") scheduleMetaOnly = true;
+        else if (session.screencastActive) return { ok: true };
+      } else if (input.kind === "click") {
+        session.userTakeover = true;
         await this.dispatchClickAt(session.page, input.x, input.y, {
           button: input.button,
           doubleClick: input.doubleClick,
         });
+        scheduleMetaOnly = true;
       } else if (input.kind === "scroll") {
-        await this.dispatchScroll(session.page, input.deltaX ?? 0, input.deltaY);
+        await this.dispatchScroll(session.page, input.deltaX ?? 0, input.deltaY, {
+          ...(input.x !== undefined ? { x: input.x } : {}),
+          ...(input.y !== undefined ? { y: input.y } : {}),
+          ...(input.modifiers !== undefined ? { modifiers: input.modifiers } : {}),
+        });
+        if (session.screencastActive) return { ok: true };
       } else if (input.kind === "type") {
+        session.userTakeover = true;
         await this.dispatchTypeText(session.page, input.text);
-        if (input.submit) await this.dispatchKey(session.page, "Enter");
+        if (input.submit) {
+          await this.dispatchKey(session.page, "Enter");
+          scheduleMetaOnly = true;
+        } else if (session.screencastActive) {
+          return { ok: true };
+        }
       } else if (input.kind === "key") {
+        session.userTakeover = true;
         await this.dispatchKey(session.page, input.key);
+        if (input.key === "Enter") scheduleMetaOnly = true;
+        else if (session.screencastActive) return { ok: true };
+      } else if (input.kind === "key_event") {
+        session.userTakeover = true;
+        await this.dispatchKeyEvent(session.page, input.action, {
+          key: input.key,
+          ...(input.code ? { code: input.code } : {}),
+          ...(input.keyCode !== undefined ? { keyCode: input.keyCode } : {}),
+          ...(input.text !== undefined ? { text: input.text } : {}),
+          ...(input.modifiers !== undefined ? { modifiers: input.modifiers } : {}),
+        });
+        if (input.action === "down" && input.key === "Enter") scheduleMetaOnly = true;
+        else if (session.screencastActive) return { ok: true };
       } else if (input.kind === "navigate") {
-        const checked = validateBrowserUrl(input.url);
+        const resolved = resolveBrowserAddressInput(input.url) ?? input.url;
+        const checked = validateBrowserUrl(resolved);
         if (!checked.ok) return { ok: false, error: checked.error };
         await session.page.goto(checked.url, { waitUntil: "domcontentloaded", timeout: 20_000 });
+        needsFullRefresh = true;
       } else if (input.kind === "back") {
         if (typeof session.page.goBack === "function") await session.page.goBack();
         else await session.page.evaluate(() => (globalThis as unknown as { history?: { back?(): void } }).history?.back?.());
+        needsFullRefresh = true;
+      } else if (input.kind === "forward") {
+        if (typeof session.page.goForward === "function") await session.page.goForward();
+        else await session.page.evaluate(() => (globalThis as unknown as { history?: { forward?(): void } }).history?.forward?.());
+        needsFullRefresh = true;
       } else if (input.kind === "reload") {
         if (typeof session.page.reload === "function") await session.page.reload();
         else await session.page.evaluate(() => (globalThis as unknown as { location?: { reload?(): void } }).location?.reload?.());
+        needsFullRefresh = true;
+      } else if (input.kind === "refresh_frame") {
+        needsFullRefresh = true;
       } else if (input.kind === "new_tab") {
         await session.page.stopScreencast?.().catch(() => {});
         const nextPage = await session.context.newPage();
+        await nextPage.setViewport?.(session.viewportWidth, session.viewportHeight, {
+          ...(session.deviceScaleFactor !== undefined ? { deviceScaleFactor: session.deviceScaleFactor } : {}),
+          ...(session.mobile !== undefined ? { mobile: session.mobile } : {}),
+        });
         const tabId = nextPage.tabId || `tab-${session.pages.length + 1}-${Date.now().toString(36)}`;
         session.pages.push({ id: tabId, page: nextPage, title: "新标签页" });
         session.page = nextPage;
         session.activeTabId = tabId;
         if (input.url && input.url.trim()) {
-          const checked = validateBrowserUrl(input.url);
+          const resolved = resolveBrowserAddressInput(input.url) ?? input.url;
+          const checked = validateBrowserUrl(resolved);
           if (checked.ok) await nextPage.goto(checked.url, { waitUntil: "domcontentloaded", timeout: 20_000 });
+        } else {
+          await nextPage.setContent?.(BROWSER_START_PAGE_HTML).catch(() => {});
         }
         void this.attachScreencastIfEnabled(session);
+        needsFullRefresh = true;
       } else if (input.kind === "switch_tab") {
         const target = session.pages.find((p) => p.id === input.tabId);
         if (target && target.id !== session.activeTabId) {
           await session.page.stopScreencast?.().catch(() => {});
           session.page = target.page;
           session.activeTabId = target.id;
+          await target.page.setViewport?.(session.viewportWidth, session.viewportHeight, {
+            ...(session.deviceScaleFactor !== undefined ? { deviceScaleFactor: session.deviceScaleFactor } : {}),
+            ...(session.mobile !== undefined ? { mobile: session.mobile } : {}),
+          });
           await target.page.bringToFront?.().catch(() => {});
           void this.attachScreencastIfEnabled(session);
+          needsFullRefresh = true;
         }
       } else if (input.kind === "close_tab") {
         if (session.pages.length <= 1) {
-          await this.disposeSession(session.turnId, "completed");
+          this.lastUrlsByKey.delete(turnId);
+          if (threadId) this.lastUrlsByKey.delete(threadId);
+          await this.disposeSession(session.turnId, "cancelled");
+          this.onSessionUpdate(turnId, {
+            turnId,
+            ...(threadId ? { threadId } : {}),
+            status: "cancelled",
+            tabs: [],
+            viewportWidth: DEFAULT_VIEWPORT.width,
+            viewportHeight: DEFAULT_VIEWPORT.height,
+            userTakeover: false,
+            lastAction: "remote_close_tab",
+            updatedAt: Date.now(),
+          });
           return { ok: true };
         }
         const idx = session.pages.findIndex((p) => p.id === input.tabId);
@@ -944,13 +1232,21 @@ export class ControlledBrowserManager {
             const fallback = session.pages[Math.max(0, idx - 1)]!;
             session.page = fallback.page;
             session.activeTabId = fallback.id;
+            await fallback.page.setViewport?.(session.viewportWidth, session.viewportHeight);
             void this.attachScreencastIfEnabled(session);
           }
+          needsFullRefresh = true;
         }
+      }
+
+      if (!needsFullRefresh) {
+        if (scheduleMetaOnly) this.scheduleMetadataSync(session);
+        return { ok: true };
       }
 
       const snapshot = await this.readSnapshot(session.page);
       session.elements = snapshot.elements ?? [];
+      await this.syncNavMeta(session);
       const frameDataUrl = await this.captureFrame(session);
       const isPaused = [...this.pendingHitl.values()].some((p) => p.turnId === session!.turnId);
       if (!isPaused) {
@@ -963,7 +1259,18 @@ export class ControlledBrowserManager {
       }
       return { ok: true };
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (!session || input.kind === "new_tab" || input.kind === "navigate") {
+        this.onSessionUpdate(turnId, {
+          turnId,
+          ...(threadId ? { threadId } : {}),
+          status: "failed",
+          challengeReason: errorMessage,
+          lastAction: "remote_error",
+          updatedAt: Date.now(),
+        });
+      }
+      return { ok: false, error: errorMessage };
     }
   }
 
@@ -1065,6 +1372,7 @@ export class ControlledBrowserManager {
     const session = this.sessions.get(turnId);
     if (!session) return;
     if (session.idleTimer) clearTimeout(session.idleTimer);
+    if (session.metaTimer) clearTimeout(session.metaTimer);
     session.screencastActive = false;
     await session.page.stopScreencast?.().catch(() => {});
     this.sessions.delete(turnId);

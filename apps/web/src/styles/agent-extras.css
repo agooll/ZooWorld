@@ -719,70 +719,47 @@
 .pinned-app-frame { width: 100%; height: 100%; border: none; background: #ffffff; display: block; }
 .pinned-app-source { margin: 0; padding: 14px; font-size: 12.5px; background: var(--pre-bg); color: var(--pre-text); min-height: 100%; overflow: auto; }
 
-/* Browser Phase 2 Tabs, LIVE Pill & QuickBar Toggles */
+/* Browser Status Pill & Quick Settings Toggles */
 .browser-live-stream-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.browser-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.85;
+}
+.browser-live-stream-pill.is-live {
   color: var(--green);
   background: color-mix(in srgb, var(--green) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--green) 36%, transparent);
+  border-color: color-mix(in srgb, var(--green) 36%, transparent);
 }
-.browser-tab-strip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-raised);
-  overflow-x: auto;
-}
-.browser-tab-chip {
-  display: inline-flex;
-  align-items: center;
-  max-width: 170px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  overflow: hidden;
-  flex: 0 0 auto;
-}
-.browser-tab-chip.is-active {
-  border-color: var(--accent);
+.browser-live-stream-pill.is-takeover {
+  color: var(--accent-strong);
   background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
 }
-.browser-tab-main {
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-size: 11.5px;
-  padding: 3px 7px;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 144px;
+.browser-live-stream-pill.is-warn {
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  border-color: color-mix(in srgb, var(--amber) 42%, transparent);
 }
-.browser-tab-close, .browser-tab-add {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  padding: 3px 5px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-}
-.browser-tab-close:hover, .browser-tab-add:hover { color: var(--text); }
 .browser-space-toggles {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  margin-top: 6px;
-  padding-top: 6px;
+  padding-top: 4px;
   border-top: 1px dashed var(--border);
   font-size: 11.5px;
   color: var(--text-soft);

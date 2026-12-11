@@ -519,6 +519,7 @@ export function ArtifactPreviewDrawer(props: {
       {activeTab === "browser" && (
         <BrowserPreviewPane
           session={browserSession}
+          sessionKey={thread?.id ?? "__default__"}
           onAction={onBrowserAction}
           {...(onBrowserInteract ? { onInteract: onBrowserInteract } : {})}
           browserEnabled={browserEnabled}

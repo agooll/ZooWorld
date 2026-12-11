@@ -2,11 +2,15 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  Check,
   ChevronDown,
+  ChevronRight,
+  Copy,
   Ellipsis,
   Eye,
   FileDiff,
   Folder,
+  FolderOpen,
   FolderPlus,
   Gauge,
   Home,
@@ -716,13 +720,27 @@ function CwdRefDirsSection(props: {
   const atLimit = currentRefDirs.length >= 8;
   return (
     <div className="cwd-refdirs-section">
-      <span className="cwd-refdirs-label">只读参考目录（最多 8 个，模型查阅时不授予写入权限）</span>
+      <div className="cwd-section-head">
+        <div className="cwd-section-title-row">
+          <span className="cwd-field-label">只读参考目录</span>
+          <span className="cwd-count-pill">{currentRefDirs.length} / 8</span>
+        </div>
+        <small className="cwd-section-hint">模型查阅时不授予写入权限</small>
+      </div>
       {currentRefDirs.length > 0 && (
         <ul className="cwd-refdirs-list">
           {currentRefDirs.map((dir) => (
             <li key={dir}>
+              <Folder size={12} className="cwd-refdir-icon" />
               <code title={dir}>{dir}</code>
-              <button type="button" disabled={cwdSaving} onClick={() => onRemoveRefDir(dir)} aria-label="删除参考目录">
+              <button
+                type="button"
+                className="cwd-refdir-remove"
+                disabled={cwdSaving}
+                onClick={() => onRemoveRefDir(dir)}
+                aria-label="删除参考目录"
+                title="移除参考目录"
+              >
                 <X size={12} />
               </button>
             </li>
@@ -735,11 +753,18 @@ function CwdRefDirsSection(props: {
           value={refDirDraft}
           disabled={cwdSaving || atLimit}
           onChange={(event) => { setRefDirDraft(event.target.value); setRefDirError(""); }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && refDirDraft.trim() && !cwdSaving && !atLimit) {
+              event.preventDefault();
+              onAddRefDir(refDirDraft);
+            }
+          }}
           placeholder="添加只读参考目录路径…"
         />
-        {window.asterDesktop?.pickDirectory && (
+        {typeof window !== "undefined" && window.asterDesktop?.pickDirectory && (
           <button
             type="button"
+            className="settings-inline-button cwd-inline-btn"
             disabled={cwdSaving || atLimit}
             onClick={() => {
               void window.asterDesktop?.pickDirectory?.(desktop?.workspace).then((picked) => {
@@ -750,7 +775,12 @@ function CwdRefDirsSection(props: {
             选择…
           </button>
         )}
-        <button type="button" disabled={cwdSaving || !refDirDraft.trim() || atLimit} onClick={() => onAddRefDir(refDirDraft)}>
+        <button
+          type="button"
+          className="settings-inline-button is-primary cwd-inline-btn"
+          disabled={cwdSaving || !refDirDraft.trim() || atLimit}
+          onClick={() => onAddRefDir(refDirDraft)}
+        >
           添加
         </button>
       </div>
@@ -786,12 +816,27 @@ export function CwdConfigPopover(props: {
     onUpdateRoomWorkspace, onUpdateThreadCwd, onUpdateThreadRefDirs, onAddRefDir, onRemoveRefDir, closeMenu,
   } = props;
   const [cwdError, setCwdError] = useState<string | null>(null);
-  const bridge = desktop?.mode === "local" ? window.asterDesktop : undefined;
+  const [copiedPath, setCopiedPath] = useState(false);
+  const bridge = desktop?.mode === "local" && typeof window !== "undefined" ? window.asterDesktop : undefined;
   const groupFolder = isRoomView && room ? room : undefined;
   const pickRoomDirectory = desktop?.roomDirectoryPicker ? bridge?.pickRoomDirectory : undefined;
-  const canBrowseGroupFolder = groupFolder && (pickRoomDirectory || bridge?.pickDirectory);
+  const canBrowseGroupFolder = Boolean(groupFolder && (pickRoomDirectory || bridge?.pickDirectory));
   const currentFolder = thread.cwd
     ?? (groupFolder?.settings?.folderMode === "custom" ? groupFolder.settings.primaryFolder : undefined);
+  const isHomeMode = Boolean(groupFolder && groupFolder.settings?.folderMode === "home" && !currentFolder);
+  const displayPath = isHomeMode ? "" : (currentFolder || desktop?.workspace || "");
+
+  useEffect(() => {
+    if (!copiedPath) return;
+    const timer = window.setTimeout(() => setCopiedPath(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copiedPath]);
+
+  const copyActivePath = () => {
+    if (!displayPath || !navigator.clipboard?.writeText) return;
+    void navigator.clipboard.writeText(displayPath).then(() => setCopiedPath(true)).catch(() => {});
+  };
+
   const runFolderAction = async (action: () => Promise<void>) => {
     setCwdSaving(true);
     setCwdError(null);
@@ -826,75 +871,169 @@ export function CwdConfigPopover(props: {
   });
   return (
     <div className="header-popover cwd-popover" role="dialog" aria-label="会话工作目录">
-      <div className="header-popover-head">
-        <strong>{isRoomView ? "群工作文件夹与只读参考目录" : "会话工作目录与只读参考目录"}</strong>
-        <span>{isRoomView ? "此群的所有话题共用这个工作文件夹" : "目录设置只影响当前会话"}</span>
+      <div className="header-popover-head cwd-popover-head">
+        <div className="cwd-popover-head-copy">
+          <strong>{isRoomView ? "群工作文件夹与只读参考目录" : "会话工作目录与只读参考目录"}</strong>
+          <span>{isRoomView ? "此群的所有话题共用这个工作文件夹" : "目录设置只影响当前会话"}</span>
+        </div>
+        <button
+          type="button"
+          className="icon-button cwd-popover-close"
+          onClick={closeMenu}
+          aria-label="关闭目录设置"
+          title="关闭"
+        >
+          <X size={14} />
+        </button>
       </div>
       {groupFolder && (
-        <div className="room-folder-mode-switch">
+        <div className="room-folder-mode-switch" role="tablist" aria-label="群工作文件夹模式">
           <button
             type="button"
-            className={groupFolder.settings?.folderMode === "home" && !currentFolder ? "is-active" : ""}
+            role="tab"
+            aria-selected={isHomeMode}
+            className={isHomeMode ? "is-active" : ""}
             disabled={cwdSaving}
-            onClick={() => void runFolderAction(async () => {
-              await onUpdateRoomWorkspace(null, "home");
-              closeMenu();
-            })}
+            onClick={() => {
+              if (isHomeMode) return;
+              void runFolderAction(async () => {
+                await onUpdateRoomWorkspace(null, "home");
+              });
+            }}
           >
-            <Home size={13} /> 群自己的文件夹
+            <Home size={13} />
+            <span>群自己的文件夹</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isHomeMode}
+            className={!isHomeMode ? "is-active" : ""}
+            disabled={cwdSaving}
+            onClick={() => {
+              if (!isHomeMode) return;
+              void runFolderAction(async () => {
+                await onUpdateRoomWorkspace(null, "custom");
+              });
+            }}
+          >
+            <Folder size={13} />
+            <span>指定工作目录</span>
           </button>
         </div>
       )}
-      {canBrowseGroupFolder ? (
-        <div className="cwd-popover-field">
-          <span>当前文件夹</span>
-          <code title={currentFolder}>{currentFolder || (groupFolder?.settings?.folderMode === "home" ? "群自己的文件夹" : "默认工作区")}</code>
+      {(canBrowseGroupFolder || (groupFolder && isHomeMode)) ? (
+        <div className="cwd-current-card">
+          <div className="cwd-current-card-head">
+            <span className="cwd-field-label">当前工作目录</span>
+            <div className="cwd-current-card-meta">
+              <span className={`cwd-mode-badge ${isHomeMode ? "is-home" : currentFolder ? "is-custom" : ""}`}>
+                {isHomeMode ? "群专属隔离" : currentFolder ? "已绑定目录" : "默认工作区"}
+              </span>
+              {displayPath && (
+                <button
+                  type="button"
+                  className="cwd-copy-btn"
+                  onClick={copyActivePath}
+                  title="复制完整路径"
+                  aria-label="复制完整路径"
+                >
+                  {copiedPath ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copiedPath ? "已复制" : "复制"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <div className={`cwd-path-box ${isHomeMode ? "is-home" : ""}`}>
+            {isHomeMode ? <Home size={14} /> : currentFolder ? <FolderOpen size={14} /> : <Folder size={14} />}
+            {isHomeMode ? (
+              <span className="cwd-path-text">群自己的文件夹（与主工作区隔离，各群独立存放产物）</span>
+            ) : (
+              <code title={displayPath || "默认工作区"}>{displayPath || "默认工作区"}</code>
+            )}
+          </div>
+          <div className="cwd-popover-actions">
+            {(currentFolder || isHomeMode) && (
+              <button
+                type="button"
+                className="settings-inline-button cwd-inline-btn"
+                disabled={cwdSaving}
+                onClick={() => void saveDirectory(null)}
+              >
+                恢复默认
+              </button>
+            )}
+            {canBrowseGroupFolder && groupFolder && (
+              <button
+                type="button"
+                className="settings-inline-button cwd-save-button cwd-inline-btn"
+                disabled={cwdSaving}
+                onClick={() => void browseGroupFolder(groupFolder.id)}
+              >
+                <FolderOpen size={13} />
+                <span>{cwdSaving ? "处理中…" : currentFolder ? "更换文件夹…" : "选择文件夹…"}</span>
+              </button>
+            )}
+          </div>
         </div>
-      ) : <label className="cwd-popover-field">
-        <span>授权工作区内的子路径（如 <code>apps/web</code>，留空使用默认目录）</span>
-        <input
-          type="text"
-          value={cwdDraft}
-          disabled={cwdSaving}
-          onChange={(event) => {
-            setCwdError(null);
-            setCwdDraft(event.target.value);
-          }}
-          placeholder="例如：packages/protocol"
-        />
-      </label>}
-      <div className="cwd-popover-actions">
-        {bridge?.pickDirectory && !groupFolder && (
-          <button
-            type="button"
-            disabled={cwdSaving}
-            onClick={() => void runFolderAction(async () => {
-              const picked = await bridge.pickDirectory?.(cwdDraft || desktop?.workspace);
-              if (picked && !picked.canceled && picked.path) setCwdDraft(picked.path);
-            })}
-          >
-            浏览…
-          </button>
-        )}
-        {(currentFolder || groupFolder?.settings?.folderMode === "home") && (
-          <button
-            type="button"
-            disabled={cwdSaving}
-            onClick={() => void saveDirectory(null)}
-          >
-            恢复默认
-          </button>
-        )}
-        {canBrowseGroupFolder ? (
-          <button type="button" className="cwd-save-button" disabled={cwdSaving} onClick={() => void browseGroupFolder(groupFolder.id)}>
-            {cwdSaving ? "处理中…" : "选择文件夹…"}
-          </button>
-        ) : (
-          <button type="button" className="cwd-save-button" disabled={cwdSaving} onClick={() => void saveDirectory(cwdDraft.trim() || null)}>
-            {cwdSaving ? "保存中…" : "应用目录"}
-          </button>
-        )}
-      </div>
+      ) : (
+        <div className="cwd-current-card">
+          <label className="cwd-popover-field">
+            <span className="cwd-field-label">
+              {groupFolder ? "工作区子路径（如 apps/web，留空使用默认目录）" : "授权工作区内的子路径（如 apps/web，留空使用默认目录）"}
+            </span>
+            <input
+              type="text"
+              value={cwdDraft}
+              disabled={cwdSaving}
+              onChange={(event) => {
+                setCwdError(null);
+                setCwdDraft(event.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !cwdSaving) {
+                  event.preventDefault();
+                  void saveDirectory(cwdDraft.trim() || null);
+                }
+              }}
+              placeholder="例如：packages/protocol"
+            />
+          </label>
+          <div className="cwd-popover-actions">
+            {bridge?.pickDirectory && !groupFolder && (
+              <button
+                type="button"
+                className="settings-inline-button cwd-inline-btn"
+                disabled={cwdSaving}
+                onClick={() => void runFolderAction(async () => {
+                  const picked = await bridge.pickDirectory?.(cwdDraft || desktop?.workspace);
+                  if (picked && !picked.canceled && picked.path) setCwdDraft(picked.path);
+                })}
+              >
+                浏览…
+              </button>
+            )}
+            {(currentFolder || groupFolder?.settings?.folderMode === "home") && (
+              <button
+                type="button"
+                className="settings-inline-button cwd-inline-btn"
+                disabled={cwdSaving}
+                onClick={() => void saveDirectory(null)}
+              >
+                恢复默认
+              </button>
+            )}
+            <button
+              type="button"
+              className="settings-inline-button cwd-save-button cwd-inline-btn"
+              disabled={cwdSaving}
+              onClick={() => void saveDirectory(cwdDraft.trim() || null)}
+            >
+              {cwdSaving ? "保存中…" : "应用目录"}
+            </button>
+          </div>
+        </div>
+      )}
       {cwdError && <p className="settings-error" role="alert">{cwdError}</p>}
       {onUpdateThreadRefDirs && (
         <CwdRefDirsSection
@@ -909,7 +1048,7 @@ export function CwdConfigPopover(props: {
           onRemoveRefDir={onRemoveRefDir}
         />
       )}
-      <CwdAutoChecksSection cwd={currentFolder || (groupFolder?.settings?.folderMode === "home" ? `.aster-rooms/${groupFolder.id}` : desktop?.workspace || "")} />
+      <CwdAutoChecksSection cwd={currentFolder || (isHomeMode && groupFolder ? `.aster-rooms/${groupFolder.id}` : desktop?.workspace || "")} />
     </div>
   );
 }
@@ -959,7 +1098,11 @@ function CwdAutoChecksSection({ cwd }: { cwd: string }) {
 
   return (
     <details className="cwd-checks-section" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>写操作后自动检查命令（最多 3 条）</summary>
+      <summary className="cwd-checks-summary">
+        <ChevronRight size={13} className="cwd-checks-chevron" />
+        <span>写操作后自动检查命令</span>
+        <span className="cwd-count-pill">最多 3 条</span>
+      </summary>
       <div className="cwd-checks-body">
         <small>当助手在当前目录修改文件后自动运行校验（如 typecheck / test）；失败时可自动修复最多 2 轮。</small>
         {[0, 1, 2].map((idx) => (
@@ -986,7 +1129,7 @@ function CwdAutoChecksSection({ cwd }: { cwd: string }) {
             />
             <span>失败自动修复（最多 2 轮）</span>
           </label>
-          <button type="button" className="settings-inline-button is-primary" disabled={loading || saving} onClick={() => void save()}>
+          <button type="button" className="settings-inline-button is-primary cwd-inline-btn" disabled={loading || saving} onClick={() => void save()}>
             {saving ? "保存中…" : "保存"}
           </button>
         </div>

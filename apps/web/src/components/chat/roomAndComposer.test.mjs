@@ -4,6 +4,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import { resolveBrowserAddressInput } from "../../../../../packages/protocol/src/index.ts";
 
 const webRoot = path.resolve(import.meta.dirname, "../../..");
 
@@ -527,36 +528,28 @@ test("component render: manual paused room hides 0/0 bar and goal attachment war
     assert.equal(extModalHtml.includes("Cursor"), true);
     assert.equal(extModalHtml.includes("上传 ZIP / JSON"), true);
 
-    // 17. BrowserPreviewPane 渲染可点击实时画布、@e1 元素快照胶囊、地址栏、弹出窗口与 Space 空间控制
-    const browserHtml = renderToStaticMarkup(
+    // 17. BrowserPreviewPane 空闲态默认呈现自动启动中状态与 Chrome 地址栏（无需强制先手输 URL）
+    const browserIdleHtml = renderToStaticMarkup(
       createElement(BrowserPreviewPane, {
-        session: {
-          turnId: "turn-browser",
-          threadId: "th-1",
-          status: "completed",
-          url: "https://example.com/app",
-          title: "Example App",
-          frameDataUrl: "data:image/jpeg;base64,abc",
-          viewportWidth: 1280,
-          viewportHeight: 800,
-          engineLabel: "Microsoft Edge · Space(default)",
-          interactiveElements: [
-            { ref: "@e1", role: "button", label: "提交审核", tag: "button", x: 320, y: 210, width: 88, height: 32 },
-          ],
-          updatedAt: 1,
-        },
-        browserConfig: { profileMode: "space", spaceId: "default" },
+        browserEnabled: true,
+        daemonOnline: true,
+        scopeName: "研发群",
         onInteract: async () => {},
-        onUpdateBrowserConfig: async () => {},
       }),
     );
-    assert.equal(browserHtml.includes("browser-frame-box is-interactive"), true);
-    assert.equal(browserHtml.includes("可直接点击画面或滚轮操作"), true);
-    assert.equal(browserHtml.includes("提交审核"), true);
-    assert.equal(browserHtml.includes("弹出窗口"), true);
-    assert.equal(browserHtml.includes("Space(default)"), true);
+    assert.equal(browserIdleHtml.includes("browser-tab-strip"), true);
+    assert.equal(browserIdleHtml.includes("browser-address-bar"), true);
+    assert.equal(browserIdleHtml.includes("browser-url-input"), true);
+    assert.equal(browserIdleHtml.includes("正在启动实时浏览器"), true);
+    assert.equal(browserIdleHtml.includes("browser-input-bar"), false);
 
-    // 18. BrowserPreviewPane Phase 2：多标签页条与 LIVE 实时流标识
+    // 17b. Omnibox 地址解析：自动补全 https/http 与关键词搜索（无需手输 https://）
+    assert.equal(resolveBrowserAddressInput("baidu"), "https://www.baidu.com/s?wd=baidu");
+    assert.equal(resolveBrowserAddressInput("baidu", { directCom: true }), "https://www.baidu.com/");
+    assert.equal(resolveBrowserAddressInput("baidu.com"), "https://baidu.com/");
+    assert.equal(resolveBrowserAddressInput("localhost:3000"), "http://localhost:3000/");
+
+    // 18. BrowserPreviewPane 活跃态支持多标签页、LIVE 实时流、全屏实时画布、隐藏键盘输入槽与接管开关
     const browserLiveHtml = renderToStaticMarkup(
       createElement(BrowserPreviewPane, {
         session: {
@@ -566,19 +559,70 @@ test("component render: manual paused room hides 0/0 bar and goal attachment war
           url: "https://example.com/1",
           title: "首页",
           frameDataUrl: "data:image/jpeg;base64,abc",
+          viewportWidth: 1280,
+          viewportHeight: 800,
           screencastActive: true,
+          canGoBack: true,
+          canGoForward: false,
+          userTakeover: false,
           tabs: [
             { id: "t1", title: "首页", url: "https://example.com/1", active: true },
             { id: "t2", title: "文档", url: "https://example.com/2", active: false },
           ],
+          interactiveElements: [
+            { ref: "@e1", role: "button", label: "提交审核", tag: "button", x: 320, y: 210, width: 88, height: 32 },
+          ],
           updatedAt: 2,
+        },
+        browserConfig: { profileMode: "space", spaceId: "default" },
+        onInteract: async () => {},
+        onUpdateBrowserConfig: async () => {},
+      }),
+    );
+    assert.equal(browserLiveHtml.includes("browser-frame-box is-interactive"), true);
+    assert.equal(browserLiveHtml.includes("browser-input-sink"), true);
+    assert.equal(browserLiveHtml.includes("LIVE 实时流"), true);
+    assert.equal(browserLiveHtml.includes("browser-tab-strip"), true);
+    assert.equal(browserLiveHtml.includes("browser-size-pill"), true);
+    assert.equal(browserLiveHtml.includes("适配桌面"), true);
+    assert.equal(browserLiveHtml.includes("文档"), true);
+    assert.equal(browserLiveHtml.includes("接管"), true);
+    assert.equal(browserLiveHtml.includes("browser-element-bar"), false);
+    assert.equal(browserLiveHtml.includes("browser-input-bar"), false);
+
+    const browserTakeoverHtml = renderToStaticMarkup(
+      createElement(BrowserPreviewPane, {
+        session: {
+          turnId: "turn-takeover",
+          threadId: "th-1",
+          status: "completed",
+          url: "https://example.com/app",
+          title: "Example App",
+          frameDataUrl: "data:image/jpeg;base64,abc",
+          userTakeover: true,
+          updatedAt: 3,
         },
         onInteract: async () => {},
       }),
     );
-    assert.equal(browserLiveHtml.includes("LIVE 实时流"), true);
-    assert.equal(browserLiveHtml.includes("browser-tab-strip"), true);
-    assert.equal(browserLiveHtml.includes("文档"), true);
+    assert.equal(browserTakeoverHtml.includes("交还给助手"), true);
+    assert.equal(browserTakeoverHtml.includes("已接管"), true);
+
+    const browserFailedHtml = renderToStaticMarkup(
+      createElement(BrowserPreviewPane, {
+        session: {
+          turnId: "preview:__default__",
+          threadId: "__default__",
+          status: "failed",
+          challengeReason: "Target position can only be set for new windows",
+          updatedAt: 4,
+        },
+        onInteract: async () => {},
+      }),
+    );
+    assert.equal(browserFailedHtml.includes("实时浏览器启动失败"), true);
+    assert.equal(browserFailedHtml.includes("重试打开浏览器"), true);
+    assert.equal(browserFailedHtml.includes("Target position can only be set for new windows"), true);
 
     // 19. AskCard 待确认与已回答态、MessageItem 备用模型兜底标识
     const askPendingHtml = renderToStaticMarkup(
@@ -712,7 +756,7 @@ test("component render: manual paused room hides 0/0 bar and goal attachment war
     assert.equal(appsHtml.includes("倒计时器"), true);
 
     // 21. 手机端顶栏「更多」菜单包含收纳后的权限/预览/变更/上下文快捷入口
-    const { MoreActionsPopover } = await vite.ssrLoadModule("/src/components/chat/ChatHeaderSections.tsx");
+    const { MoreActionsPopover, CwdConfigPopover } = await vite.ssrLoadModule("/src/components/chat/ChatHeaderSections.tsx");
     const moreMobileHtml = renderToStaticMarkup(
       createElement(MoreActionsPopover, {
         isRoomView: false,
@@ -742,6 +786,103 @@ test("component render: manual paused room hides 0/0 bar and goal attachment war
     assert.equal(moreMobileHtml.includes("预览与受控浏览器 (2)"), true);
     assert.equal(moreMobileHtml.includes("工作目录与参考目录"), true);
     assert.equal(moreMobileHtml.includes("完全放行模式"), true);
+
+    // 22. 群工作文件夹弹层同时提供两段式模式切换、当前路径卡片与统一规范按钮
+    const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, "window");
+    const prevWindow = globalThis.window;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      writable: true,
+      value: {
+        asterDesktop: {
+          pickDirectory: async () => ({ canceled: true }),
+          pickRoomDirectory: async () => ({ canceled: true }),
+        },
+      },
+    });
+    let cwdCustomHtml = "";
+    let cwdHomeHtml = "";
+    try {
+      cwdCustomHtml = renderToStaticMarkup(
+        createElement(CwdConfigPopover, {
+          isRoomView: true,
+          room: {
+            id: "room-1",
+            title: "架构与安全组",
+            coordinatorBotId: "b1",
+            threadId: "th-room",
+            members: [],
+            settings: { folderMode: "custom", primaryFolder: "D:\\Desktop\\testteller-agent-main" },
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          thread: { id: "th-room", botId: "b1", title: "新话题", model: "m1", kind: "room", roomId: "room-1", createdAt: 1, updatedAt: 1 },
+          desktop: { mode: "local", workspace: "D:\\Desktop", roomDirectoryPicker: true },
+          cwdDraft: "",
+          setCwdDraft: () => {},
+          cwdSaving: false,
+          setCwdSaving: () => {},
+          refDirDraft: "",
+          setRefDirDraft: () => {},
+          refDirError: "",
+          setRefDirError: () => {},
+          currentRefDirs: ["D:\\Docs\\spec"],
+          onUpdateRoomWorkspace: async () => {},
+          onUpdateThreadCwd: async () => {},
+          onUpdateThreadRefDirs: async () => {},
+          onAddRefDir: () => {},
+          onRemoveRefDir: () => {},
+          closeMenu: () => {},
+        }),
+      );
+      cwdHomeHtml = renderToStaticMarkup(
+        createElement(CwdConfigPopover, {
+          isRoomView: true,
+          room: {
+            id: "room-1",
+            title: "架构与安全组",
+            coordinatorBotId: "b1",
+            threadId: "th-room",
+            members: [],
+            settings: { folderMode: "home" },
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          thread: { id: "th-room", botId: "b1", title: "新话题", model: "m1", kind: "room", roomId: "room-1", createdAt: 1, updatedAt: 1 },
+          desktop: { mode: "local", workspace: "D:\\Desktop", roomDirectoryPicker: true },
+          cwdDraft: "",
+          setCwdDraft: () => {},
+          cwdSaving: false,
+          setCwdSaving: () => {},
+          refDirDraft: "",
+          setRefDirDraft: () => {},
+          refDirError: "",
+          setRefDirError: () => {},
+          currentRefDirs: [],
+          onUpdateRoomWorkspace: async () => {},
+          onUpdateThreadCwd: async () => {},
+          onUpdateThreadRefDirs: async () => {},
+          onAddRefDir: () => {},
+          onRemoveRefDir: () => {},
+          closeMenu: () => {},
+        }),
+      );
+    } finally {
+      if (hadWindow) {
+        Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: prevWindow });
+      } else {
+        delete globalThis.window;
+      }
+    }
+    assert.equal(cwdCustomHtml.includes("群自己的文件夹"), true);
+    assert.equal(cwdCustomHtml.includes("指定工作目录"), true);
+    assert.equal(cwdCustomHtml.includes("cwd-current-card"), true);
+    assert.equal(cwdCustomHtml.includes("已绑定目录"), true);
+    assert.equal(cwdCustomHtml.includes("更换文件夹…"), true);
+    assert.equal(cwdCustomHtml.includes("1 / 8"), true);
+    assert.equal(cwdCustomHtml.includes("settings-inline-button is-primary cwd-inline-btn"), true);
+    assert.equal(cwdHomeHtml.includes("群专属隔离"), true);
+    assert.equal(cwdHomeHtml.includes("选择文件夹…"), true);
   } finally {
     await vite.close();
   }

@@ -465,23 +465,28 @@ export default function App() {
     goals,
     bots,
   }), [pendingApprovalsAll, attentionTurns, rooms, threads, goals, bots]);
-  const activeBrowserSession = activeThreadId ? browserSessions[activeThreadId] : undefined;
+  const browserScopeId = activeThreadId ?? "__default__";
+  const activeBrowserSession = browserSessions[browserScopeId];
   const lastBrowserPauseRef = useRef<string | null>(null);
   const lastBrowserTurnRef = useRef<string | null>(null);
   const handleBrowserRemoteInteract = useCallback(async (input: BrowserRemoteInputAction) => {
     try {
       await api.interactBrowserSession({
         ...(activeBrowserSession?.turnId ? { turnId: activeBrowserSession.turnId } : {}),
-        ...(activeThreadId ? { threadId: activeThreadId } : {}),
+        threadId: browserScopeId,
         input,
       });
       if (input.kind === "open_visible") {
         notify("已在本机弹出可见浏览器窗口，可直接继续操作或登录");
       }
     } catch (reason) {
-      notify(readableError(reason));
+      const silent =
+        input.kind === "resize" || (input.kind === "pointer" && input.action === "move");
+      if (!silent) {
+        notify(readableError(reason));
+      }
     }
-  }, [activeBrowserSession?.turnId, activeThreadId, notify]);
+  }, [activeBrowserSession?.turnId, browserScopeId, notify]);
   const handleUpdateBrowserConfig = useCallback(async (cfg: BrowserConfig) => {
     const res = await api.updateBrowserConfig(cfg);
     applySettings(res.settings, res.engine);
@@ -889,7 +894,7 @@ export default function App() {
       )}
       {contextOpen && (
         <ArtifactPreviewDrawer
-          key={activeThreadId}
+          key={browserScopeId}
           activeTab={rightTab}
           onTabChange={setRightTab}
           artifacts={threadArtifacts}

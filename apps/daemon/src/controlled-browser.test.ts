@@ -266,6 +266,183 @@ test("ControlledBrowserManager 支持多标签页新建/切换/关闭与 screenc
   assert.ok(screencastStopped >= 1);
 });
 
+test("ControlledBrowserManager 支持空白标签启动、forward/pointer/key_event/resize/takeover 与 close 重置", async () => {
+  const snapshots: Array<{
+    status: string;
+    url?: string;
+    viewportWidth?: number;
+    viewportHeight?: number;
+    canGoBack?: boolean;
+    canGoForward?: boolean;
+    userTakeover?: boolean;
+    frameDataUrl?: string;
+    tabs?: Array<{ id: string; active: boolean; url: string }>;
+  }> = [];
+  const pointerCalls: Array<{ action: string; x: number; y: number }> = [];
+  const keyCalls: Array<{ action: string; key: string; modifiers?: number }> = [];
+  const viewportCalls: Array<{ width: number; height: number; deviceScaleFactor?: number; mobile?: boolean }> = [];
+  let forwardCalls = 0;
+  let screenshotCalls = 0;
+  const setContents: string[] = [];
+  const openPages: BrowserPageLike[] = [];
+
+  const makePage = (): BrowserPageLike => {
+    let pageUrl = "about:blank";
+    const page: BrowserPageLike = {
+      tabId: "p-chrome",
+      url: () => pageUrl,
+      title: async () => (pageUrl === "about:blank" ? "新标签页" : "Example"),
+      goto: async (u: string) => { pageUrl = u; },
+      setContent: async (html: string) => { setContents.push(html); },
+      locator: () => ({ first: () => ({ click: async () => {}, fill: async () => {}, innerText: async () => "" }) }),
+      evaluate: async () => ({ bodyText: "ok", hasPasswordInput: false, hasCaptchaMarker: false }),
+      screenshot: async () => {
+        screenshotCalls += 1;
+        return Buffer.from("jpeg-frame");
+      },
+      pointerEvent: async (action, x, y) => {
+        pointerCalls.push({ action, x, y });
+      },
+      keyEvent: async (action, opts) => {
+        keyCalls.push({ action, key: opts.key, modifiers: opts.modifiers });
+      },
+      getNavigationState: async () => ({ canGoBack: pageUrl !== "about:blank", canGoForward: true }),
+      goForward: async () => { forwardCalls += 1; },
+      setViewport: async (width, height, opts) => { viewportCalls.push({ width, height, ...opts }); },
+      startScreencast: async (onFrame) => {
+        onFrame("data:image/jpeg;base64,c3RyZWFt");
+      },
+      stopScreencast: async () => {},
+      close: async () => {
+        const idx = openPages.indexOf(page);
+        if (idx >= 0) openPages.splice(idx, 1);
+      },
+    };
+    openPages.push(page);
+    return page;
+  };
+
+  const manager = new ControlledBrowserManager({
+    launcher: () => ({
+      async launch() {
+        return {
+          async newContext() {
+            return {
+              newPage: async () => makePage(),
+              pages: () => openPages,
+              storageState: async () => ({ cookies: [], origins: [] }),
+              close: async () => {},
+            };
+          },
+          close: async () => {},
+        };
+      },
+    }),
+    onSessionUpdate: (_turnId, session) => {
+      snapshots.push({
+        status: session.status,
+        url: session.url,
+        viewportWidth: session.viewportWidth,
+        viewportHeight: session.viewportHeight,
+        canGoBack: session.canGoBack,
+        canGoForward: session.canGoForward,
+        userTakeover: session.userTakeover,
+        frameDataUrl: session.frameDataUrl,
+        tabs: session.tabs,
+      });
+    },
+  });
+
+  await manager.setConfig({ profileMode: "ephemeral", screencast: true });
+
+  // 1. 尚无活跃会话时，直接打开新标签页即注入可交互启动页（常用站点+搜索框）
+  const blankRes = await manager.handleRemoteInput({
+    threadId: "th-chrome",
+    input: { kind: "new_tab" },
+  });
+  assert.equal(blankRes.ok, true);
+  assert.equal(snapshots[snapshots.length - 1]?.url, "about:blank");
+  assert.equal(snapshots[snapshots.length - 1]?.tabs?.length, 1);
+  assert.equal(setContents[0]?.includes("实时浏览器已就绪"), true);
+  assert.equal(setContents[0]?.includes("https://www.baidu.com"), true);
+
+  // 2. 在地址栏输入裸域名或关键词无需手输 https://
+  const navBareDomain = await manager.handleRemoteInput({
+    threadId: "th-chrome",
+    input: { kind: "navigate", url: "baidu.com" },
+  });
+  assert.equal(navBareDomain.ok, true);
+  assert.equal(snapshots[snapshots.length - 1]?.url, "https://baidu.com/");
+
+  const navKeyword = await manager.handleRemoteInput({
+    threadId: "th-chrome",
+    input: { kind: "navigate", url: "baidu" },
+  });
+  assert.equal(navKeyword.ok, true);
+  assert.equal(snapshots[snapshots.length - 1]?.url, "https://www.baidu.com/s?wd=baidu");
+
+  const navRes = await manager.handleRemoteInput({
+    threadId: "th-chrome",
+    input: { kind: "navigate", url: "https://example.com" },
+  });
+  assert.equal(navRes.ok, true);
+  assert.equal(snapshots[snapshots.length - 1]?.url, "https://example.com/");
+
+  const shotsBeforeInteractive = screenshotCalls;
+
+  // 3. screencast 开启时 pointer / key_event 不阻塞额外 screenshot 轮询
+  await manager.handleRemoteInput({
+    threadId: "th-chrome",
+    input: { kind: "pointer", action: "down", x: 120, y: 240, button: "left", clickCount: 1 },
+  });
+  await manager.handleRemoteInput({
+    threadId: "th-chrome",
+    input: { kind: "pointer", action: "up", x: 120, y: 240, button: "left", clickCount: 1 },
+  });
+  await manager.handleRemoteInput({
+    threadId: "th-chrome",
+    input: { kind: "key_event", action: "down", key: "a", modifiers: 2 },
+  });
+  assert.equal(screenshotCalls, shotsBeforeInteractive);
+  assert.deepEqual(pointerCalls, [
+    { action: "down", x: 120, y: 240 },
+    { action: "up", x: 120, y: 240 },
+  ]);
+  assert.deepEqual(keyCalls, [{ action: "down", key: "a", modifiers: 2 }]);
+
+  // 4. 自适应视口 resize（含缩放与移动端预设） / forward / takeover / close
+  const resizeRes = await manager.handleRemoteInput({
+    threadId: "th-chrome",
+    input: { kind: "resize", width: 1280, height: 1723, deviceScaleFactor: 1, mobile: false },
+  });
+  assert.equal(resizeRes.ok, true);
+  assert.deepEqual(viewportCalls[viewportCalls.length - 1], { width: 1280, height: 1723, deviceScaleFactor: 1, mobile: false });
+  assert.equal(snapshots[snapshots.length - 1]?.viewportWidth, 1280);
+  assert.equal(snapshots[snapshots.length - 1]?.viewportHeight, 1723);
+
+  const phoneResizeRes = await manager.handleRemoteInput({
+    threadId: "th-chrome",
+    input: { kind: "resize", width: 390, height: 844, deviceScaleFactor: 0.75, mobile: true },
+  });
+  assert.equal(phoneResizeRes.ok, true);
+  assert.deepEqual(viewportCalls[viewportCalls.length - 1], { width: 390, height: 844, deviceScaleFactor: 0.75, mobile: true });
+
+  await manager.handleRemoteInput({ threadId: "th-chrome", input: { kind: "forward" } });
+  assert.equal(forwardCalls, 1);
+
+  await manager.handleRemoteInput({ threadId: "th-chrome", input: { kind: "takeover", active: true } });
+  assert.equal(snapshots[snapshots.length - 1]?.userTakeover, true);
+
+  const closeAllRes = await manager.handleRemoteInput({ threadId: "th-chrome", input: { kind: "close" } });
+  assert.equal(closeAllRes.ok, true);
+  const closedSnap = snapshots[snapshots.length - 1];
+  assert.equal(closedSnap?.status, "cancelled");
+  assert.equal(closedSnap?.tabs?.length, 0);
+  assert.equal(closedSnap?.frameDataUrl, undefined);
+
+  await manager.disposeAll();
+});
+
 test("worktree-sandbox 可创建、列举、移除隔离 Git Worktree 并拒绝非法名称", () => {
   const base = mkdtempSync(join(tmpdir(), "aster-wt-test-"));
   const repo = join(base, "demo-repo");

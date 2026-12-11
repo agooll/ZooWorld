@@ -231,6 +231,7 @@ const CDP_KEY_DEFINITIONS: Record<string, { key: string; code: string; keyCode: 
   Escape: { key: "Escape", code: "Escape", keyCode: 27 },
   Tab: { key: "Tab", code: "Tab", keyCode: 9 },
   Backspace: { key: "Backspace", code: "Backspace", keyCode: 8 },
+  Delete: { key: "Delete", code: "Delete", keyCode: 46 },
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", keyCode: 40 },
   ArrowUp: { key: "ArrowUp", code: "ArrowUp", keyCode: 38 },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", keyCode: 37 },
@@ -250,7 +251,12 @@ class CdpPage implements BrowserPageLike {
   private currentUrl = "about:blank";
   private readonly unsubscribe: () => void;
   private unsubScreencast?: () => void;
+  private screencastCallback?: (dataUrl: string) => void;
   private lastScreencastEmitAt = 0;
+  private viewportWidth = 1280;
+  private viewportHeight = 800;
+  private deviceScaleFactor = 1;
+  private isMobile = false;
 
   constructor(rpc: CdpRpcConnection, targetId: string, sessionId: string) {
     this.rpc = rpc;
@@ -318,6 +324,27 @@ class CdpPage implements BrowserPageLike {
     const realHref = await this.evalExpr<string>("location.href").catch(() => this.currentUrl);
     if (typeof realHref === "string" && realHref) this.currentUrl = realHref;
     return undefined;
+  }
+
+  async setContent(html: string): Promise<void> {
+    try {
+      const res = await this.rpc.send<{ frameTree?: { frame?: { id?: string } } }>(
+        "Page.getFrameTree",
+        {},
+        this.sessionId,
+        6_000,
+      );
+      const frameId = res?.frameTree?.frame?.id;
+      if (frameId) {
+        await this.rpc.send("Page.setDocumentContent", { frameId, html }, this.sessionId, 6_000);
+        return;
+      }
+    } catch {
+      // fall back to document.write on about:blank
+    }
+    await this.evalExpr(
+      `(() => { document.open(); document.write(${JSON.stringify(html)}); document.close(); })()`,
+    );
   }
 
   async evaluate<R = unknown>(fn: (() => R) | ((arg: never) => R), arg?: unknown): Promise<unknown> {
@@ -395,34 +422,76 @@ class CdpPage implements BrowserPageLike {
     await this.rpc.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, this.sessionId);
   }
 
-  async scrollBy(deltaX: number, deltaY: number): Promise<void> {
-    await this.rpc.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 640, y: 400, deltaX, deltaY }, this.sessionId);
-    await new Promise((r) => setTimeout(r, 80));
+  async pointerEvent(
+    action: "move" | "down" | "up",
+    x: number,
+    y: number,
+    opts?: { button?: "left" | "middle" | "right" | "none"; clickCount?: number; modifiers?: number },
+  ): Promise<void> {
+    const type = action === "down" ? "mousePressed" : action === "up" ? "mouseReleased" : "mouseMoved";
+    const button = opts?.button ?? (action === "move" ? "none" : "left");
+    await this.rpc.send("Input.dispatchMouseEvent", {
+      type,
+      x,
+      y,
+      button,
+      ...(opts?.clickCount !== undefined ? { clickCount: opts.clickCount } : action !== "move" ? { clickCount: 1 } : {}),
+      ...(opts?.modifiers !== undefined ? { modifiers: opts.modifiers } : {}),
+    }, this.sessionId);
+  }
+
+  async scrollBy(deltaX: number, deltaY: number, opts?: { x?: number; y?: number; modifiers?: number }): Promise<void> {
+    await this.rpc.send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      x: opts?.x ?? Math.round(this.viewportWidth / 2),
+      y: opts?.y ?? Math.round(this.viewportHeight / 2),
+      deltaX,
+      deltaY,
+      ...(opts?.modifiers !== undefined ? { modifiers: opts.modifiers } : {}),
+    }, this.sessionId);
+  }
+
+  async keyEvent(
+    action: "down" | "up",
+    opts: { key: string; code?: string; keyCode?: number; text?: string; modifiers?: number },
+  ): Promise<void> {
+    const def = CDP_KEY_DEFINITIONS[opts.key] ?? CDP_KEY_DEFINITIONS[opts.code ?? ""];
+    const key = def?.key ?? opts.key;
+    const code = def?.code ?? opts.code ?? opts.key;
+    const vk = def?.keyCode ?? opts.keyCode ?? (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0);
+    const shortcut = Boolean((opts.modifiers ?? 0) & 6);
+    const text = action === "down" && !shortcut ? (opts.text ?? def?.text) : undefined;
+    await this.rpc.send("Input.dispatchKeyEvent", {
+      type: action === "down" ? (text ? "keyDown" : "rawKeyDown") : "keyUp",
+      key,
+      code,
+      windowsVirtualKeyCode: vk,
+      nativeVirtualKeyCode: vk,
+      ...(opts.modifiers !== undefined ? { modifiers: opts.modifiers } : {}),
+      ...(text ? { text, unmodifiedText: text } : {}),
+    }, this.sessionId);
   }
 
   async pressKey(key: string): Promise<void> {
-    const def = CDP_KEY_DEFINITIONS[key] ?? { key, code: key, keyCode: key.length === 1 ? key.charCodeAt(0) : 0, ...(key.length === 1 ? { text: key } : {}) };
-    await this.rpc.send("Input.dispatchKeyEvent", {
-      type: "keyDown",
-      key: def.key,
-      code: def.code,
-      windowsVirtualKeyCode: def.keyCode,
-      nativeVirtualKeyCode: def.keyCode,
-      ...(def.text ? { text: def.text } : {}),
-    }, this.sessionId);
-    await this.rpc.send("Input.dispatchKeyEvent", {
-      type: "keyUp",
-      key: def.key,
-      code: def.code,
-      windowsVirtualKeyCode: def.keyCode,
-      nativeVirtualKeyCode: def.keyCode,
-    }, this.sessionId);
-    await new Promise((r) => setTimeout(r, 100));
+    await this.keyEvent("down", { key });
+    await this.keyEvent("up", { key });
+    await new Promise((r) => setTimeout(r, 80));
   }
 
   async typeText(text: string): Promise<void> {
     if (!text) return;
     await this.rpc.send("Input.insertText", { text }, this.sessionId);
+  }
+
+  async getNavigationState(): Promise<{ canGoBack: boolean; canGoForward: boolean }> {
+    const hist = await this.rpc.send<{ currentIndex?: number; entries?: Array<{ id: number; url: string }> }>(
+      "Page.getNavigationHistory",
+      {},
+      this.sessionId,
+    ).catch(() => ({ currentIndex: 0, entries: [] }));
+    const idx = typeof hist.currentIndex === "number" ? hist.currentIndex : 0;
+    const total = Array.isArray(hist.entries) ? hist.entries.length : 0;
+    return { canGoBack: idx > 0, canGoForward: idx + 1 < total };
   }
 
   async goBack(): Promise<void> {
@@ -439,17 +508,64 @@ class CdpPage implements BrowserPageLike {
     await new Promise((r) => setTimeout(r, 250));
   }
 
+  async goForward(): Promise<void> {
+    const hist = await this.rpc.send<{ currentIndex?: number; entries?: Array<{ id: number; url: string }> }>(
+      "Page.getNavigationHistory",
+      {},
+      this.sessionId,
+    );
+    const idx = typeof hist.currentIndex === "number" ? hist.currentIndex : 0;
+    const next = hist.entries?.[idx + 1];
+    if (!next) return;
+    await this.rpc.send("Page.navigateToHistoryEntry", { entryId: next.id }, this.sessionId);
+    this.currentUrl = next.url;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+
   async reload(): Promise<void> {
     await this.rpc.send("Page.reload", {}, this.sessionId);
     await new Promise((r) => setTimeout(r, 350));
+  }
+
+  async setViewport(
+    width: number,
+    height: number,
+    opts?: { deviceScaleFactor?: number; mobile?: boolean },
+  ): Promise<void> {
+    const w = Math.max(200, Math.min(3840, Math.round(width)));
+    const h = Math.max(200, Math.min(3840, Math.round(height)));
+    const dpr = typeof opts?.deviceScaleFactor === "number" && Number.isFinite(opts.deviceScaleFactor)
+      ? Math.max(0.25, Math.min(5, opts.deviceScaleFactor))
+      : this.deviceScaleFactor;
+    const mobile = typeof opts?.mobile === "boolean" ? opts.mobile : this.isMobile;
+    if (this.viewportWidth === w && this.viewportHeight === h && this.deviceScaleFactor === dpr && this.isMobile === mobile) return;
+    this.viewportWidth = w;
+    this.viewportHeight = h;
+    this.deviceScaleFactor = dpr;
+    this.isMobile = mobile;
+    await this.rpc.send("Emulation.setDeviceMetricsOverride", {
+      width: w,
+      height: h,
+      deviceScaleFactor: dpr,
+      mobile,
+    }, this.sessionId).catch(() => {});
+    if (this.screencastCallback) {
+      const cb = this.screencastCallback;
+      await this.stopScreencast();
+      await this.startScreencast(cb, { maxWidth: Math.round(w * dpr), maxHeight: Math.round(h * dpr) });
+    }
   }
 
   async bringToFront(): Promise<void> {
     await this.rpc.send("Page.bringToFront", {}, this.sessionId).catch(() => {});
   }
 
-  async startScreencast(onFrame: (dataUrl: string) => void): Promise<void> {
+  async startScreencast(
+    onFrame: (dataUrl: string) => void,
+    options?: { maxWidth?: number; maxHeight?: number },
+  ): Promise<void> {
     if (this.unsubScreencast) return;
+    this.screencastCallback = onFrame;
     this.unsubScreencast = this.rpc.on("Page.screencastFrame", (params, sid) => {
       if (sid !== this.sessionId) return;
       const ackId = typeof params.sessionId === "number" ? params.sessionId : undefined;
@@ -459,19 +575,22 @@ class CdpPage implements BrowserPageLike {
       const data = typeof params.data === "string" ? params.data : "";
       if (!data) return;
       const now = Date.now();
-      if (now - this.lastScreencastEmitAt < 180) return;
+      if (now - this.lastScreencastEmitAt < 55) return;
       this.lastScreencastEmitAt = now;
       onFrame(`data:image/jpeg;base64,${data}`);
     });
+    const maxWidth = Math.max(320, Math.min(1920, options?.maxWidth ?? Math.round(this.viewportWidth * this.deviceScaleFactor)));
+    const maxHeight = Math.max(320, Math.min(2400, options?.maxHeight ?? Math.round(this.viewportHeight * this.deviceScaleFactor)));
     await this.rpc.send("Page.startScreencast", {
       format: "jpeg",
-      quality: 56,
-      maxWidth: 1280,
-      maxHeight: 800,
-      everyNthFrame: 2,
+      quality: 68,
+      maxWidth,
+      maxHeight,
+      everyNthFrame: 1,
     }, this.sessionId).catch(() => {
       this.unsubScreencast?.();
       this.unsubScreencast = undefined;
+      this.screencastCallback = undefined;
     });
   }
 
@@ -479,6 +598,7 @@ class CdpPage implements BrowserPageLike {
     if (!this.unsubScreencast) return;
     this.unsubScreencast();
     this.unsubScreencast = undefined;
+    this.screencastCallback = undefined;
     await this.rpc.send("Page.stopScreencast", {}, this.sessionId).catch(() => {});
   }
 
@@ -513,8 +633,6 @@ class CdpContext implements BrowserContextLike {
   async newPage(): Promise<BrowserPageLike> {
     const created = await this.rpc.send<{ targetId: string }>("Target.createTarget", {
       url: "about:blank",
-      width: this.viewport.width,
-      height: this.viewport.height,
       ...(this.browserContextId ? { browserContextId: this.browserContextId } : {}),
     });
     const attached = await this.rpc.send<{ sessionId: string }>("Target.attachToTarget", {

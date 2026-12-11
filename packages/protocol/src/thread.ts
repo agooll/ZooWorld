@@ -694,6 +694,86 @@ export function normalizeBrowserConfig(raw: unknown): BrowserConfig {
   };
 }
 
+const NON_WEB_URL_SCHEMES = new Set([
+  "about:", "blob:", "chrome:", "data:", "file:", "ftp:", "javascript:", "mailto:", "sms:", "ssh:", "tel:", "view-source:", "ws:", "wss:",
+]);
+const LOOPBACK_URL_PREFIX = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::|\/|$)/i;
+const IPV4_OR_HOST_PREFIX = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[\da-f:.]+\])$/i;
+const BARE_HOST_PORT_PATTERN = /^[^/?#:@\s]+:\d+(?:[/?#]|$)/;
+
+export interface BrowserAddressClassification {
+  kind: "web-url" | "domain-auto" | "search" | "blocked-scheme";
+  url: string;
+  autoScheme?: "http" | "https";
+  directComUrl?: string;
+}
+
+/** Chrome Omnibox 风格地址规范化：自动补全 http/https，裸词自动转搜索或 Ctrl+Enter 直达 .com。 */
+export function classifyBrowserAddressInput(raw: string): BrowserAddressClassification | null {
+  const text = raw.trim();
+  if (!text) return null;
+
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      const parsed = new URL(text);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return { kind: "web-url", url: parsed.toString() };
+      }
+    } catch {
+      // fall through to search if malformed after http://
+    }
+  }
+
+  if (!/\s/.test(text)) {
+    const schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(text);
+    const scheme = schemeMatch ? `${schemeMatch[1]!.toLowerCase()}:` : undefined;
+    if (scheme && NON_WEB_URL_SCHEMES.has(scheme)) {
+      return { kind: "blocked-scheme", url: text };
+    }
+    if (scheme && scheme !== "http:" && scheme !== "https:" && !BARE_HOST_PORT_PATTERN.test(text)) {
+      return { kind: "blocked-scheme", url: text };
+    }
+
+    const authority = (text.split(/[/?#]/, 1)[0] ?? "").replace(/^[^@]*@/, "");
+    const host = authority.replace(/:\d+$/, "");
+    const hasPort = host.length < authority.length;
+    const isIpv4 = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+    const isDottedDomain = /^[^.\s]+(?:\.[^.\s]+)+\.?$/.test(host) && !/^\d+(?:\.\d+)?$/.test(host);
+
+    if (hasPort || IPV4_OR_HOST_PREFIX.test(host) || isDottedDomain) {
+      const autoScheme: "http" | "https" = LOOPBACK_URL_PREFIX.test(text) || isIpv4 ? "http" : "https";
+      try {
+        const parsed = new URL(`${autoScheme}://${text}`);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          return { kind: "domain-auto", url: parsed.toString(), autoScheme };
+        }
+      } catch {
+        // fallback to search
+      }
+    }
+
+    if (/^[a-z0-9-]+$/i.test(text) && !/^\d+$/.test(text)) {
+      return {
+        kind: "search",
+        url: `https://www.baidu.com/s?wd=${encodeURIComponent(text)}`,
+        directComUrl: `https://www.${text.toLowerCase()}.com/`,
+      };
+    }
+  }
+
+  return {
+    kind: "search",
+    url: `https://www.baidu.com/s?wd=${encodeURIComponent(text)}`,
+  };
+}
+
+export function resolveBrowserAddressInput(raw: string, opts?: { directCom?: boolean }): string | null {
+  const classified = classifyBrowserAddressInput(raw);
+  if (!classified) return null;
+  if (opts?.directCom && classified.directComUrl) return classified.directComUrl;
+  return classified.url;
+}
+
 export function isValidBrowserRemoteInput(raw: unknown): raw is BrowserRemoteInputAction {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
   const r = raw as Record<string, unknown>;
@@ -702,15 +782,33 @@ export function isValidBrowserRemoteInput(raw: unknown): raw is BrowserRemoteInp
     return typeof r.x === "number" && Number.isFinite(r.x) && r.x >= 0 && r.x <= 4096
       && typeof r.y === "number" && Number.isFinite(r.y) && r.y >= 0 && r.y <= 4096;
   }
-  if (k === "scroll") {
-    return typeof r.deltaY === "number" && Number.isFinite(r.deltaY) && Math.abs(r.deltaY) <= 4000;
+  if (k === "pointer") {
+    const act = r.action;
+    if (act !== "move" && act !== "down" && act !== "up") return false;
+    return typeof r.x === "number" && Number.isFinite(r.x) && r.x >= 0 && r.x <= 4096
+      && typeof r.y === "number" && Number.isFinite(r.y) && r.y >= 0 && r.y <= 4096;
   }
-  if (k === "type") return typeof r.text === "string" && r.text.length <= 2000;
+  if (k === "scroll") {
+    return typeof r.deltaY === "number" && Number.isFinite(r.deltaY) && Math.abs(r.deltaY) <= 10000
+      && (r.deltaX === undefined || (typeof r.deltaX === "number" && Number.isFinite(r.deltaX) && Math.abs(r.deltaX) <= 10000));
+  }
+  if (k === "type") return typeof r.text === "string" && r.text.length <= 4000;
   if (k === "key") return typeof r.key === "string" && r.key.trim().length > 0 && r.key.length <= 32;
+  if (k === "key_event") {
+    if (r.action !== "down" && r.action !== "up") return false;
+    return typeof r.key === "string" && r.key.length > 0 && r.key.length <= 32;
+  }
+  if (k === "resize") {
+    return typeof r.width === "number" && Number.isFinite(r.width) && r.width >= 200 && r.width <= 3840
+      && typeof r.height === "number" && Number.isFinite(r.height) && r.height >= 200 && r.height <= 3840
+      && (r.deviceScaleFactor === undefined || (typeof r.deviceScaleFactor === "number" && Number.isFinite(r.deviceScaleFactor) && r.deviceScaleFactor >= 0.25 && r.deviceScaleFactor <= 5))
+      && (r.mobile === undefined || typeof r.mobile === "boolean");
+  }
+  if (k === "takeover") return typeof r.active === "boolean";
   if (k === "navigate") return typeof r.url === "string" && r.url.trim().length > 0 && r.url.length <= 2048;
   if (k === "new_tab") return r.url === undefined || (typeof r.url === "string" && r.url.length <= 2048);
   if (k === "switch_tab" || k === "close_tab") return typeof r.tabId === "string" && r.tabId.trim().length > 0 && r.tabId.length <= 128;
-  return k === "back" || k === "reload" || k === "open_visible" || k === "refresh_frame" || k === "close";
+  return k === "back" || k === "forward" || k === "reload" || k === "open_visible" || k === "refresh_frame" || k === "close";
 }
 
 export interface BrowserInteractiveElement {
@@ -739,13 +837,17 @@ export interface BrowserConfig {
 
 export type BrowserRemoteInputAction =
   | { kind: "click"; x: number; y: number; button?: "left" | "right"; doubleClick?: boolean }
-  | { kind: "scroll"; deltaY: number; deltaX?: number }
+  | { kind: "pointer"; action: "move" | "down" | "up"; x: number; y: number; button?: "left" | "middle" | "right" | "none"; clickCount?: number; modifiers?: number }
+  | { kind: "scroll"; deltaY: number; deltaX?: number; x?: number; y?: number; modifiers?: number }
   | { kind: "type"; text: string; submit?: boolean }
   | { kind: "key"; key: string }
+  | { kind: "key_event"; action: "down" | "up"; key: string; code?: string; keyCode?: number; text?: string; modifiers?: number }
+  | { kind: "resize"; width: number; height: number; deviceScaleFactor?: number; mobile?: boolean }
+  | { kind: "takeover"; active: boolean }
   | { kind: "navigate"; url: string }
   | { kind: "new_tab"; url?: string }
   | { kind: "switch_tab" | "close_tab"; tabId: string }
-  | { kind: "back" | "reload" | "open_visible" | "refresh_frame" | "close" };
+  | { kind: "back" | "forward" | "reload" | "open_visible" | "refresh_frame" | "close" };
 
 export interface BrowserSessionState {
   turnId: string;
@@ -760,6 +862,10 @@ export interface BrowserSessionState {
   spaceId?: string;
   engineLabel?: string;
   screencastActive?: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  loading?: boolean;
+  userTakeover?: boolean;
   tabs?: Array<{ id: string; title: string; url: string; active: boolean }>;
   interactiveElements?: BrowserInteractiveElement[];
   pauseId?: string;

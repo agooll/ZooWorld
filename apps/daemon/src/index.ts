@@ -1060,6 +1060,8 @@ function handleCloudMessage(message: CloudToDaemon, context: ConnectionContext):
         turnId: message.turnId,
         threadId: message.threadId,
         input: message.input,
+      }).catch((err) => {
+        console.error(`[aster] browser.interact 异常: ${err instanceof Error ? err.message : String(err)}`);
       });
       break;
     case "browser.config.sync":
