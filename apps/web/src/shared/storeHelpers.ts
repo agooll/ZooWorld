@@ -84,33 +84,34 @@ export function upsertThread(threads: ThreadInfo[], thread: ThreadInfo): ThreadI
   ).sort(byNewest);
 }
 
-export function upsertMessage(messages: MessageInfo[], message: MessageInfo): MessageInfo[] {
-  const index = messages.findIndex((item) => item.id === message.id);
-  if (index === -1) {
-    return [...messages, message].sort((a, b) => a.createdAt - b.createdAt);
+// Arrays are immutable. Replacements keep their positions and reuse the same index.
+const positions = new WeakMap<object, Map<string, number>>();
+export function indexedRow<T extends { id: string }>(rows: T[], id: string) {
+  let index = positions.get(rows);
+  if (!index) {
+    index = new Map(rows.map((row, i) => [row.id, i]));
+    positions.set(rows, index);
   }
-  const next = [...messages];
-  next[index] = message;
+  return index.get(id) ?? -1;
+}
+
+function upsertById<T extends { id: string; createdAt: number }>(rows: T[], row: T) {
+  const index = indexedRow(rows, row.id);
+  if (index < 0) {
+    const next = [...rows, row];
+    if (rows.length && rows[rows.length - 1]!.createdAt > row.createdAt) next.sort((a, b) => a.createdAt - b.createdAt);
+    return next;
+  }
+  if (rows[index] === row) return rows;
+  const next = rows.slice();
+  next[index] = row;
+  positions.set(next, positions.get(rows)!);
   return next;
 }
 
-export function upsertBotTask(tasks: BotTaskInfo[], task: BotTaskInfo): BotTaskInfo[] {
-  const index = tasks.findIndex((item) => item.id === task.id);
-  if (index === -1) return [...tasks, task].sort((a, b) => a.createdAt - b.createdAt);
-  const next = [...tasks];
-  next[index] = task;
-  return next;
-}
-
-export function upsertApproval(approvals: ApprovalInfo[], approval: ApprovalInfo): ApprovalInfo[] {
-  const index = approvals.findIndex((item) => item.id === approval.id);
-  if (index === -1) {
-    return [...approvals, approval].sort((a, b) => a.createdAt - b.createdAt);
-  }
-  const next = [...approvals];
-  next[index] = approval;
-  return next;
-}
+export const upsertMessage = upsertById<MessageInfo>;
+export const upsertBotTask = upsertById<BotTaskInfo>;
+export const upsertApproval = upsertById<ApprovalInfo>;
 
 export function upsertGoal(goals: GoalInfo[], goal: GoalInfo): GoalInfo[] {
   const exists = goals.some((item) => item.id === goal.id);

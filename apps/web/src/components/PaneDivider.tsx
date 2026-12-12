@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { WorkspaceSide } from "../hooks/useWorkspaceLayout";
 
 export function PaneDivider({ side, width, min, max, onResize, onReset }: {
@@ -10,6 +10,17 @@ export function PaneDivider({ side, width, min, max, onResize, onReset }: {
   onReset: () => void;
 }) {
   const drag = useRef<{ pointer: number; x: number; width: number } | null>(null);
+  const frame = useRef<number | null>(null);
+  const latest = useRef<number | null>(null);
+  function flushResize() {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+    if (latest.current !== null) onResize(latest.current);
+    latest.current = null;
+  }
+  useEffect(() => () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+  }, []);
   const direction = side === "left" ? 1 : -1;
   const label = side === "left" ? "调整会话栏宽度" : "调整上下文面板宽度";
 
@@ -35,9 +46,11 @@ export function PaneDivider({ side, width, min, max, onResize, onReset }: {
       }}
       onPointerMove={(event) => {
         const start = drag.current;
-        if (start?.pointer === event.pointerId) onResize(start.width + direction * (event.clientX - start.x));
+        if (start?.pointer !== event.pointerId) return;
+        latest.current = start.width + direction * (event.clientX - start.x);
+        if (frame.current === null) frame.current = requestAnimationFrame(flushResize);
       }}
-      onLostPointerCapture={() => { drag.current = null; }}
+      onLostPointerCapture={() => { flushResize(); drag.current = null; }}
       onDoubleClick={onReset}
       onKeyDown={(event) => {
         if (event.key === "Enter") {

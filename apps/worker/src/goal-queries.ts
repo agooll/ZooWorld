@@ -387,11 +387,9 @@ export function writeAncestors(goal: GoalInfo, step: GoalStepInfo): GoalStepInfo
 /** 只取“最近的”写入祖先：链式 A→B 只合并 B，避免把 A 的改动重复应用。 */
 export function nearestWriteDependencies(goal: GoalInfo, step: GoalStepInfo): GoalStepInfo[] {
   const ancestors = writeAncestors(goal, step);
-  const ancestorIds = new Set(ancestors.map((item) => item.id));
-  return ancestors.filter((candidate) => {
-    const candidateAncestors = writeAncestors(goal, candidate);
-    return !candidateAncestors.some((item) => ancestorIds.has(item.id));
-  });
+  const inherited = new Set(ancestors.flatMap(candidate =>
+    writeAncestors(goal, candidate).map(item => item.id)));
+  return ancestors.filter(candidate => !inherited.has(candidate.id));
 }
 
 /** 是否存在下游写步骤依赖本步骤：有则不能在这里直接回写主工作区。 */

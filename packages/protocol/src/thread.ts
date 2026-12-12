@@ -10,6 +10,7 @@ export type TurnExecutionMode = TurnMode | "ask";
  * 禁止把 Base64 原图写进 messages.text 或事件流。
  */
 export interface AttachmentInfo {
+  preview?: string;
   id: string;
   name: string;
   mimeType: string;
@@ -527,6 +528,11 @@ export interface ThreadChangesResponse {
   error?: string;
 }
 
+export const DOCUMENT_TOOLS = ["document_read","document_create","document_edit","document_convert","document_ocr","document_export"] as const;
+export function isDocumentTool(value: unknown): value is typeof DOCUMENT_TOOLS[number] {
+  return DOCUMENT_TOOLS.some(name => name === value);
+}
+
 export const C_TOOL_NAMES = [
   "memory_search",
   "memory_propose",
@@ -542,6 +548,7 @@ export const C_TOOL_NAMES = [
   "wait_until",
   "schedule_routine",
   "todo_update",
+  ...DOCUMENT_TOOLS,
 ] as const;
 
 /** C v1 暴露给模型的本机工具；ask_bot/read_handoff 只在房间可用，browser_control 受 computer 权限约束。 */
@@ -561,6 +568,7 @@ export const PI_SUPPORTED_C_TOOLS: readonly CToolName[] = [
   "wait_until",
   "schedule_routine",
   "todo_update",
+  ...DOCUMENT_TOOLS,
 ];
 
 export interface CheckBackInfo {

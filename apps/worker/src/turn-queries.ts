@@ -98,6 +98,27 @@ export function listMessages(host: TurnHost, threadId: string): MessageInfo[] {
     .map((row) => messageFromRow(row));
 }
 
+export function messagePage(host: { query(sql: string, ...args: unknown[]): Row[] }, threadId: string, before?: { time: number; id: string }) {
+  const limit = 60;
+  const rows = host.query(
+    "SELECT * FROM messages WHERE thread_id = ?" + (before ? " AND (created_at, id) < (?, ?)" : "")
+      + " ORDER BY created_at DESC, id DESC LIMIT ?",
+    threadId, ...(before ? [before.time, before.id] : []), limit + 1,
+  );
+  const messages = rows.slice(0, limit).reverse().map(messageFromRow);
+  const first = messages[0];
+  const pinSummaries = !before && rows.length > limit
+    ? host.query("SELECT id, substr(text, 1, 96) AS text FROM messages WHERE thread_id = ? AND pinned = 1 ORDER BY created_at, id", threadId)
+      .map(row => ({ id: asString(row.id), text: asString(row.text) }))
+    : undefined;
+  return { messages, ...(pinSummaries ? { pinSummaries } : {}), ...(rows.length > limit && first ? { older: { time: first.createdAt, id: first.id } } : {}) };
+}
+
+export function recentRoutingMessages(host: TurnHost, threadId: string): MessageInfo[] {
+  return host.query<Row>("SELECT * FROM messages WHERE thread_id = ? ORDER BY created_at DESC, id DESC LIMIT 8", threadId)
+    .reverse().map(messageFromRow);
+}
+
 export function saveMessage(host: TurnHost, message: MessageInfo): void {
   const steerId = message.deliveryMode === "steer" ? message.id : null;
   host.sql.exec(
@@ -113,7 +134,7 @@ export function saveMessage(host: TurnHost, message: MessageInfo): void {
        steer_status = COALESCE(excluded.steer_status, messages.steer_status),
        steer_error = excluded.steer_error,
        steer_id = COALESCE(excluded.steer_id, messages.steer_id),
-       attachments_json = COALESCE(messages.attachments_json, excluded.attachments_json),
+       attachments_json = CASE WHEN messages.role = 'assistant' THEN COALESCE(excluded.attachments_json, messages.attachments_json) ELSE COALESCE(messages.attachments_json, excluded.attachments_json) END,
        streaming = excluded.streaming`,
     message.id,
     message.threadId,
@@ -145,6 +166,18 @@ export function draft(host: TurnHost, messageId: string): { message: MessageInfo
   const created = { message: messageFromRow(row) };
   host.drafts.set(messageId, created);
   return created;
+}
+
+// The drafts map only contains in-flight replies and is cleared by flushDraft.
+export function assistantDraft(host: TurnHost, turnId: string) {
+  for (const entry of host.drafts.values()) {
+    if (entry.message.turnId === turnId && entry.message.role === "assistant") return entry;
+  }
+  const row = host.one<Row>("SELECT * FROM messages WHERE turn_id = ? AND role = 'assistant'", turnId);
+  if (!row) return undefined;
+  const entry = { message: messageFromRow(row) };
+  host.drafts.set(entry.message.id, entry);
+  return entry;
 }
 
 export function scheduleDraftSave(host: TurnHost, messageId: string): void {

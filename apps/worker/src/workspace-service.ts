@@ -1,3 +1,4 @@
+import { messagePage } from "./turn-queries.ts";
 import {
   DEFAULT_GLOBAL_PERMISSIONS,
   DEFAULT_MODEL,
@@ -914,7 +915,7 @@ export function inboxSummary(host: WorkspaceHost): InboxSummary {
   };
 }
 
-export function bootstrap(host: WorkspaceHost, threadId?: string): Bootstrap {
+export function bootstrap(host: WorkspaceHost, threadId?: string, paged = false): Bootstrap {
   // P4：默认主列表与选中态不被后台 lane 线程劫持；显式传入 lane id 时仍可查看详细日志。
   const threads = host.query<Row>("SELECT * FROM threads WHERE COALESCE(kind, 'direct') <> 'lane' ORDER BY updated_at DESC").map((row) => host.threadFromRow(row));
   const activeThreadId = threadId && host.thread(threadId)
@@ -936,7 +937,7 @@ export function bootstrap(host: WorkspaceHost, threadId?: string): Bootstrap {
     rooms: host.rooms(),
     threads,
     activeThreadId,
-    messages: activeThreadId ? host.messages(activeThreadId) : [],
+    ...(paged && activeThreadId ? messagePage(host, activeThreadId) : { messages: activeThreadId ? host.messages(activeThreadId) : [] }),
     approvals: activeThreadId ? host.approvals(activeThreadId) : [],
     approvalGrants: activeThread?.roomId
       ? host.approvalGrants(undefined, activeThread.roomId)

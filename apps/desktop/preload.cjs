@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("asterDesktop", {
+  workbench: (action, input) => ipcRenderer.invoke("aster:workbench", action, input),
   getInfo: () => ipcRenderer.invoke("aster:info"),
   getNetworkInfo: () => ipcRenderer.invoke("aster:network-info"),
   preflight: () => ipcRenderer.invoke("aster:preflight"),

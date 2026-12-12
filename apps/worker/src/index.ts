@@ -34,9 +34,10 @@ export default {
         headers.delete("x-aster-auth");
         headers.delete("x-aster-turn-id");
         headers.delete("x-aster-daemon-id");
-        if (await authorize(request, env)) {
+        const delivery = url.pathname === "/api/documents/deliver" && request.method === "POST";
+        if (!delivery && await authorize(request, env)) {
           headers.set("x-aster-auth", "user");
-        } else if (attachmentGet && await authorizeDaemon(request, env)) {
+        } else if ((delivery || attachmentGet) && await authorizeDaemon(request, env)) {
           headers.set("x-aster-auth", "daemon");
           const turnId = request.headers.get("x-aster-turn-id")?.trim();
           const daemonId = request.headers.get("x-aster-daemon-id")?.trim();

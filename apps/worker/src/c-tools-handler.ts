@@ -1,3 +1,4 @@
+import { isDocumentTool } from "../../../packages/protocol/src/index.ts";
 import { isDirectModelReference, isValidCToolName, probeSha256Hex as sha256Hex, stableStringify } from "../../../packages/protocol/src/index.ts";
 import type {
   ApprovalInfo,
@@ -826,6 +827,12 @@ export function handleCToolCall(
 ): void {
   const claimed = validateAndClaimCToolCall(ctx, message, binding);
   if (!claimed) return;
+  if (isDocumentTool(message.tool)) {
+    const result = { authorized: true };
+    claimed.finishCall("completed", null, result);
+    ctx.replyToolCall(message.requestId, binding, { ok: true, result }, message.turnId);
+    return;
+  }
   if (message.tool === "memory_search") {
     executeMemorySearch(ctx, message, binding, claimed);
     return;

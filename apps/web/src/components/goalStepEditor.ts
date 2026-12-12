@@ -766,3 +766,34 @@ export async function runGoalAction(options: {
     options.setBusy(false);
   }
 }
+import { DEV_TEAM } from "../../../../packages/protocol/src/dev-team.ts";
+
+export function buildTeamSteps(members: {id:string;name:string}[], frontend:string, backend:string) {
+  const outputs={frontend:frontend.trim(),backend:backend.trim()};
+  if(!outputs.frontend || !outputs.backend || outputs.frontend.toLowerCase()===outputs.backend.toLowerCase())
+    throw Error("请填写两个不同的前后端交付文件相对路径");
+  const steps=DEV_TEAM.map(role=>{
+    const owner=members.find(bot=>bot.name.trim().toLowerCase()===role.name.toLowerCase());
+    if(!owner)throw Error("群内缺少 "+role.name+"，请用六角色并行开发组模板创建房间或补齐成员");
+    const output="output" in role?outputs[role.output]:"";
+    const verdict="verdict" in role?role.verdict:"";
+    const criteria=verdict?"仅在全部通过时首行单独写「"+verdict+"」，否则首行写失败，并给出具体阻塞原因。":"列明交付结果和可核查的依据。";
+    return createEmptyStep({
+      ownerBotId:owner.id,title:role.name+" · "+role.title,
+      instruction:role.instruction+(output?" 必须交付 "+output+"。":"")+" "+criteria,
+      acceptance:criteria,requireText:true,requireTool:!!output||!!verdict,
+      regex:verdict?"^"+verdict+"(?:\\r?\\n|$)":"",
+      accessMode:output?"write":"readonly",
+      resourcesText:output?"module:"+role.name.toLowerCase():"",
+      probes:output?[{...createEmptyProbe(),path:output}]:[],
+    });
+  });
+  const graph=steps.map((item,i)=>({...item,dependsOnClientIds:DEV_TEAM[i].deps.map(seq=>steps[seq-1].clientId)}));
+  graph.push(createEmptyStep({
+    title:"Lion · 集成交付", resourcesText:"integration:verified", ownerBotId:steps[0].ownerBotId, accessMode:"write",
+    instruction:"复核 Eagle 的通过结论及两个交付文件，保持审核过的实现不变，提交集成结果和验证记录。若证据不足请报告 blocked。",
+    acceptance:"两份交付文件均存在，汇总测试和独立审查证据。",
+    dependsOnClientIds:[steps[5].clientId], probes:Object.values(outputs).map(path=>({...createEmptyProbe(),path})),
+  }));
+  return graph;
+}

@@ -1,3 +1,4 @@
+import { DEV_TEAM } from "./dev-team.ts";
 export type ApprovalMode = "full" | "ask";
 
 export type PermissionLevel = "never" | "ask" | "always";
@@ -506,6 +507,19 @@ export const ROOM_TEMPLATES: readonly RoomTemplateSpec[] = [
         toolAccess: "readonly",
       },
     ],
+  },
+  {
+    id: "parallel-six", title: "六角色并行开发组", badge: "6 个角色 · 并行开发",
+    summary: "Lion 拆解需求，Owl 设计接口，Fox 和 Wolf 并行开发，Panda 集成测试，Eagle 独立验收。",
+    announcement: "在目标面板选择六角色并行计划。按依赖交接代码、证据和未解决问题。",
+    welcomeMessage: "在目标面板输入需求，选择六角色并行计划并指定前后端交付文件。",
+    quickStarts: ["梳理本次开发的需求和验收条件"], autoRoundLimit: 0,
+    permissionOverrides: {send_out:"never"},
+    roles: DEV_TEAM.map(r=>({
+      key:r.name.toLowerCase(), name:r.name, avatar:r.avatar, role:r.name==="Lion"?"coordinator":"member",
+      roleDescription:r.title, instructions:r.instruction, defaultSkillIds:[],
+      toolAccess:("output" in r || r.name==="Lion")?"approval":"readonly",
+    })),
   },
   {
     id: "arch-security",

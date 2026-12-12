@@ -29,7 +29,7 @@ import { dispatchNextQueuedTurn, startTurn } from "./turn-dispatch.ts";
 import { finishTurn } from "./turn-lifecycle.ts";
 import {
   hasQueuedTurns,
-  listMessages,
+  recentRoutingMessages,
   messageFromRow,
   queueBlockedTurn,
   recordTrace,
@@ -120,7 +120,7 @@ async function resolveIngressTargets(
   const { thread, threadBot, owningRoom, displayText, targetBotId, recoverTurnId } = input;
   if (thread.kind === "room" && thread.roomId) {
     if (!recoverTurnId && !targetBotId && parseMentions(displayText).length === 0 && owningRoom?.settings?.routingMode === "smart") {
-      const recentMessages = listMessages(host, thread.id).slice(-8);
+      const recentMessages = recentRoutingMessages(host, thread.id);
       const coordBot = host.botById(owningRoom.coordinatorBotId);
       const decision = await resolveSmartRoomDecision({
         text: displayText,

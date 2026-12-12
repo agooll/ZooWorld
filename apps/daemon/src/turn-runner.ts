@@ -1,3 +1,4 @@
+import { startDocuments, closeDocuments } from "./document-tools.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -1288,6 +1289,15 @@ interface FinalizeTurnInput {
   }
 
   async function runTurn(message: Extract<CloudToDaemon, { type: "turn.start" }>): Promise<void> {
+    if (!Array.isArray(message.cTools) || !message.cTools.some(name => typeof name === "string" && name.startsWith("document_"))) return runWithWorkspace(message);
+    if (Array.isArray(message.attachments) && message.attachments.length) {
+      message = { ...message, prompt: message.prompt + "\n本轮文档工具可用文件名 " + JSON.stringify(message.attachments.map(item => item?.name)) };
+    }
+    const owner = startDocuments(message.turnId, workerHttpOrigin(ctx.cloudBaseUrl), ctx.daemonId, ctx.token);
+    try { await runWithWorkspace(message); } finally { if (owner) closeDocuments(message.turnId); }
+  }
+
+  async function runWithWorkspace(message: Extract<CloudToDaemon, { type: "turn.start" }>): Promise<void> {
     if (message.readonly !== true || !message.roomId || message.goalId || message.stepId
         || message.mode === "plan" || message.mode === "ask") return runTurnInWorkspace(message);
     const scoped = ctx.resolveScopedWorkspace(message.cwd, message.roomId);

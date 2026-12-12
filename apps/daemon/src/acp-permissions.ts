@@ -1,3 +1,4 @@
+import { isDocumentTool, DOCUMENT_TOOLS } from "../../../packages/protocol/src/index.ts";
 import type {
   ApprovalDescriptor,
   ApprovalOption,
@@ -314,7 +315,7 @@ export function cToolNameFrom(
   if (kind === "other" && title.startsWith(prefix)) {
     return cTools.toolNames.find((tool) => tool === title.slice(prefix.length));
   }
-  for (const candidate of ["browser_control", "read_handoff", "list_bots", "manage_room", "create_bot", "ask_model", "ask_user", "check_back", "wait_until", "schedule_routine", "todo_update"] as const) {
+  for (const candidate of ["browser_control", "read_handoff", "list_bots", "manage_room", "create_bot", "ask_model", "ask_user", "check_back", "wait_until", "schedule_routine", "todo_update", ...DOCUMENT_TOOLS] as const) {
     if (!cTools.toolNames.includes(candidate) || !title || title.includes(" ")) continue;
     const aliases = new Set([
       candidate,
@@ -397,6 +398,7 @@ export function cToolInputValid(tool: CToolName, input: AcpRecord): boolean {
   if (tool === "ask_model") return isValidAskModelInput(input, keys);
   if (tool === "browser_control") return isValidBrowserArgs(input);
   if (tool === "read_handoff") return isValidReadHandoffInput(input, keys);
+  if (isDocumentTool(tool)) return keys.every(key => ["source", "format", "name", "text", "rows", "slides", "find", "replace", "page", "offset"].includes(key));
   if (tool === "list_bots") return keys.length === 0;
   if (tool === "manage_room") return isValidManageRoomInput(input, keys);
   if (tool === "create_bot") return isValidCreateBotInput(input, keys);
@@ -479,6 +481,7 @@ export function cToolDescriptor(tool: CToolName, input: AcpRecord): ApprovalDesc
       reason: `受控浏览器操作：${action}${url ? ` · ${url}` : ""}${targetDesc ? ` · ${targetDesc}` : ""}${action === "fill" ? "（输入值已脱敏）" : ""}`,
     };
   }
+  if (isDocumentTool(tool)) return { kind: "other", engineKind: "mcp", verified: false, reusable: false, reason: "仅处理本轮附件并将副本返回聊天。" };
   if (tool === "list_bots") {
     return { kind: "other", engineKind: "mcp", verified: false, reusable: false, reason: "只读查看所有可用伙伴与群聊摘要，不修改任何配置。" };
   }
@@ -551,6 +554,7 @@ export function cToolSummary(tool: CToolName, input?: AcpRecord): string {
   if (tool === "check_back") return `预约延时回查${typeof input?.reason === "string" ? `：${input.reason.slice(0, 50)}` : ""}`;
   if (tool === "wait_until") return `条件监听${typeof input?.kind === "string" ? ` (${input.kind})` : ""}`;
   if (tool === "schedule_routine") return `管理定时任务 (${typeof input?.action === "string" ? input.action : "list"})`;
+  if (isDocumentTool(tool)) return "处理本轮文档";
   if (tool === "todo_update") return `更新推进清单`;
   return tool === "memory_search" ? "搜索长期记忆（每次单独确认）" : "提议团队记忆（每次单独确认）";
 }

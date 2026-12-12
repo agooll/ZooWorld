@@ -83,7 +83,26 @@ flowchart LR
 - 预设 ACP 引擎：OpenCode、Claude Code、Codex、Gemini CLI、GitHub Copilot、Goose、Qwen Code、Kimi CLI。各引擎需要自行安装、登录并验证实际能力；可通过配置增加自定义 ACP。
 - Pi RPC 接入 OpenAI-compatible、Anthropic Messages、Google Generative AI 协议；支持本机 Ollama / LM Studio 预设、API 连通性检测、模型目录发现。实际可用模型以提供方返回及本机授权为准。
 - 外部 MCP 支持 stdio/http，受权限策略、变量白名单和执行模式限制；不会保证任意导入插件都兼容。受控浏览器的导航与操作、实时预览和人工接管由本机执行；登录/MFA 等由用户完成。
-- 支持 PDF 文本及 Office Open XML 文档（DOCX/XLSX/PPTX）附件解析、Markdown/CSV/代码/HTML 预览、工作区变更与 Diff；复杂文档和文件内容仍需检查。
+- 支持 PDF、Word（DOCX）、Excel（XLSX）、PowerPoint（PPTX）的读取、生成、文字替换与导出。扫描 PDF 和图片可按页做中英文 OCR。聊天回复显示文件名、文字预览和下载链接。另支持 Markdown、CSV、代码、HTML 预览及工作区 Diff。
+
+### 工作台
+
+点击输入框旁的文件图标，可检索和对比文件版本、分析表格、检索本地笔记、管理记忆并保存会话技能。新建「六角色并行开发组」后，在目标面板选择「六角色并行计划」可安排前后端并行开发、集成测试和独立验收。详见[工作台使用与验收](docs/ZooWorld-工作台与能力验收.md)。
+
+### 使用文档工具
+
+在有工具权限的机器人中选择执行或学习模式，上传附件后直接说明要生成的格式。例如「识别扫描件第 2 页，整理成可编辑的 Word」或「把这份月报里的 2025 替换为 2026，另存副本，再导出 PDF」。同一轮可以继续使用已生成的文件。下一轮如需修改，请重新附上原文件。
+
+| 工具 | 用途 |
+| --- | --- |
+| `document_read` | 提取文字，长文可通过 offset 继续，PDF 可指定页码 |
+| `document_create` | 以正文、二维行数据或分页面内容生成文件 |
+| `document_edit` | 在副本中替换连续文字，保留 Office 其他内容。跨样式文字、数值和公式不支持直接替换 |
+| `document_convert` | 将提取的正文重排为 PDF、DOCX、XLSX、PPTX、TXT 或 Markdown |
+| `document_ocr` | 用本地简体中文和英文语言包识别 PNG、JPEG、WebP 或单页 PDF |
+| `document_export` | 从正文导出文件，或将同格式文件复制到聊天 |
+
+注意单个附件限 4 MB，每次最多上传 4 个。Excel 文本提取只展示前 20 张表、每表前 200 行。转换和 PDF 编辑会重新排版，图片、公式、复杂表格和原始样式可能丢失。旧版 DOC、XLS、PPT 请先另存为新版格式。OCR 在执行机上运行，提取文字可能随会话发送给模型。若中文 PDF 缺字，可在执行机设置 ZOO_DOCUMENT_FONT 指向支持对应字符的字体文件。
 - 工具授权、审计和作用域限制由 Worker、Daemon 及适配器共同实施。生产环境务必使用独立访问口令和 Daemon 连接密钥，限制工具、浏览器与外部通道的范围。
 
 ## 技术栈

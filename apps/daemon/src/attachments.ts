@@ -1,3 +1,4 @@
+import { executeDocument, stageDocument } from "./document-tools.ts";
 // 附件进模型：daemon 按 Worker 下发的附件元数据取回图片本体，
 // 逐项校验引用、类型、体积与 SHA256 后转成 ACP 图片内容块。
 // 任何一项校验失败都必须在本轮提交提示词之前终止，不能降级成“没有图片”继续执行。
@@ -228,6 +229,7 @@ export async function resolveTurnAttachments(input: {
       timeoutMs: input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     });
     if (!res.ok) return res;
+    const stagedName = input.turnId && stageDocument(input.turnId, item.name, item.mimeType, res.buffer);
 
     if (ALLOWED_IMAGE_TYPES.has(item.mimeType)) {
       images.push({
@@ -240,10 +242,19 @@ export async function resolveTurnAttachments(input: {
 
     if (item.mimeType === "application/pdf") {
       files.push({ name: item.name, mimeType: item.mimeType, bytes: res.buffer });
-      const pdfText = extractPdfText(res.buffer, MAX_TEXT_ATTACHMENT_CHARS);
+      // Use PDF.js in the isolated document worker when this turn has document tools.
+      let pdfText = "";
+      if (input.turnId && stagedName) {
+        const result = await executeDocument(input.turnId, "", "document_read", { source: stagedName }, () => true);
+        if (result.ok) {
+          const payload = result.result as { text: string; nextOffset?: number };
+          pdfText = payload.text + (payload.nextOffset ? "\n（后续正文可用 document_read 的 offset 参数继续读取）" : "");
+        }
+      }
+      if (!pdfText) pdfText = extractPdfText(res.buffer, MAX_TEXT_ATTACHMENT_CHARS);
       texts.push({
         type: "text",
-        name: item.name,
+        name: stagedName || item.name,
         mimeType: item.mimeType,
         text: pdfText || `【附件 PDF：${item.name}，${item.size} 字节】未从 PDF 文本层提取到可读文本（可能为扫描件或特殊字体编码），可读取暂存的本地文件路径检查。`,
       });

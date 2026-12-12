@@ -1,3 +1,4 @@
+import { isDocumentTool } from "../../../packages/protocol/src/index.ts";
 import {
   DEFAULT_GLOBAL_PERMISSIONS,
   TWO_WAY_PERMISSION_CATEGORIES,
@@ -112,7 +113,7 @@ export function classifyApprovalCategory(input: {
   if (cTool === "ask_user" || cTool === "check_back" || cTool === "wait_until" || cTool === "todo_update") {
     return "read_messages";
   }
-  if (cTool === "memory_search" || cTool === "read_handoff" || cTool === "list_bots") {
+  if (isDocumentTool(cTool) || cTool === "memory_search" || cTool === "read_handoff" || cTool === "list_bots") {
     return "read_messages";
   }
   if (cTool === "memory_propose" || cTool === "schedule_routine") {
@@ -223,7 +224,7 @@ export function evaluateApprovalPolicy(input: {
   });
 
   // ask_user / check_back / wait_until / todo_update 为内部注意力卸载/进度工具，不改外部工作区，直接放行
-  if (input.cTool === "ask_user" || input.cTool === "check_back" || input.cTool === "wait_until" || input.cTool === "todo_update") {
+  if (isDocumentTool(input.cTool) || input.cTool === "ask_user" || input.cTool === "check_back" || input.cTool === "wait_until" || input.cTool === "todo_update") {
     return { action: "auto_allow", category, autoReason: "safe_read" };
   }
 

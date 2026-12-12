@@ -135,10 +135,18 @@ export function extractArtifactsFromMessage(message: MessageInfo): ArtifactItem[
   return items;
 }
 
+// Message updates replace objects. Reuse unchanged code fences across streamed tokens.
+const artifactCache = new WeakMap<MessageInfo, ArtifactItem[]>();
+
 export function extractArtifactsFromMessages(messages: MessageInfo[]): ArtifactItem[] {
   const all: ArtifactItem[] = [];
   for (const message of messages) {
-    all.push(...extractArtifactsFromMessage(message));
+    let artifacts = artifactCache.get(message);
+    if (!artifacts) {
+      artifacts = extractArtifactsFromMessage(message);
+      artifactCache.set(message, artifacts);
+    }
+    all.push(...artifacts);
   }
   return all;
 }

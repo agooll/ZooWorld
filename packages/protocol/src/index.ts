@@ -522,6 +522,8 @@ export interface Bootstrap {
   rooms: RoomInfo[];
   threads: ThreadInfo[];
   activeThreadId: string;
+  older?: { time: number; id: string };
+  pinSummaries?: { id: string; text: string }[];
   messages: MessageInfo[];
   approvals: ApprovalInfo[];
   /** 当前机器人可见的持久授权；只包含路径元数据，不含文件内容。 */

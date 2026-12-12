@@ -5,6 +5,7 @@ import { brandDesktopRuntime } from "./brand-desktop-runtime.mjs";
 
 const out = resolve("dist-desktop");
 await mkdir(out, { recursive: true });
+await build({entryPoints:["apps/daemon/src/office-documents.ts"], outfile:out+"/office-reader.mjs", bundle:true, format:"esm",platform:"node"});
 await build({ entryPoints: ["apps/worker/src/index.ts"], outfile: `${out}/worker.mjs`, bundle: true, format: "esm", platform: "browser", external: ["cloudflare:workers"] });
 await build({ entryPoints: ["apps/daemon/src/index.ts"], outfile: `${out}/daemon.mjs`, bundle: true, format: "esm", platform: "node", target: "node24", external: ["bufferutil", "utf-8-validate"], banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' } });
 await cp("apps/web/dist", `${out}/web`, { recursive: true });

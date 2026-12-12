@@ -141,26 +141,29 @@ export function getUserMessageQueueState(
   turnsById: Record<string, TurnInfo>,
   queuedTurns: TurnInfo[],
 ): { queued: boolean; count: number } {
-  if (message.role !== "user" || message.deliveryMode === "steer") {
-    return { queued: false, count: 0 };
+  return indexMessageQueue(turnsById, queuedTurns)(message);
+}
+
+export function indexMessageQueue(turnsById: Record<string, TurnInfo>, queuedTurns: TurnInfo[]) {
+  const bySource = new Map<string, TurnInfo[]>();
+  const queued = new Map<string, TurnInfo>();
+  for (const turn of [...Object.values(turnsById), ...queuedTurns]) {
+    if (!turn.sourceMessageId) continue;
+    const group = bySource.get(turn.sourceMessageId) ?? [];
+    group.push(turn);
+    bySource.set(turn.sourceMessageId, group);
   }
-  const matched = new Map<string, TurnInfo>();
-  for (const turn of Object.values(turnsById)) {
-    if (turn.sourceMessageId === message.id || (message.turnId && turn.id === message.turnId)) {
-      matched.set(turn.id, turn);
-    }
-  }
-  for (const turn of queuedTurns) {
-    if (turn.sourceMessageId === message.id || (message.turnId && turn.id === message.turnId)) {
-      matched.set(turn.id, turn);
-    }
-  }
-  if (matched.size === 0) return { queued: false, count: 0 };
-  const values = [...matched.values()];
-  if (values.every((turn) => turn.status === "queued")) {
-    return { queued: true, count: values.length };
-  }
-  return { queued: false, count: 0 };
+  for (const turn of queuedTurns) queued.set(turn.id, turn);
+  return (message: MessageInfo) => {
+    if (message.role !== "user" || message.deliveryMode === "steer") return { queued: false, count: 0 };
+    const matched = new Map<string, TurnInfo>();
+    if (message.turnId && turnsById[message.turnId]) matched.set(message.turnId, turnsById[message.turnId]!);
+    for (const turn of bySource.get(message.id) ?? []) matched.set(turn.id, turn);
+    if (message.turnId && queued.has(message.turnId)) matched.set(message.turnId, queued.get(message.turnId)!);
+    if (matched.size === 0) return { queued: false, count: 0 };
+    const allQueued = [...matched.values()].every((turn) => turn.status === "queued");
+    return { queued: allQueued, count: allQueued ? matched.size : 0 };
+  };
 }
 
 /**

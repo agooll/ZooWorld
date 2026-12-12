@@ -1,6 +1,13 @@
 /* Small settings surfaces share the chat palette and remain usable on narrow screens. */
 .routine-overlay { position: fixed; inset: 0; z-index: 80; background: var(--workspace-scrim); backdrop-filter: blur(5px); display: grid; place-items: center; padding: 20px; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 24px; background: var(--workspace-scrim); backdrop-filter: blur(6px); animation: asterModalBackdropIn 140ms ease-out; }
+.modal-card { width: min(680px, calc(100vw - 32px)); max-height: min(86vh, 760px); background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: 18px; box-shadow: 0 24px 72px rgba(15, 23, 42, 0.28); display: flex; flex-direction: column; overflow: hidden; animation: asterModalPanelIn 150ms cubic-bezier(.2, .75, .25, 1) both; }
+.modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 14px; border-bottom: 1px solid var(--border); background: var(--surface-raised); flex: 0 0 auto; }
+.modal-title-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.modal-title-row > svg { margin-top: 3px; flex: 0 0 auto; color: var(--accent-strong); }
+.modal-head h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--text); }
+.modal-head small { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.modal-head-actions { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 @keyframes asterModalBackdropIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes asterModalPanelIn { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .modal-backdrop, .onboarding-panel, .confirm-overlay, .confirm-dialog { animation: none !important; } }
@@ -1022,3 +1029,17 @@
   }
 }
 
+
+.document-result {
+  margin: 12px 0;
+  padding: 12px 16px;
+  max-width: 36rem;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 12px;
+}
+.document-result > div { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.document-result strong { overflow-wrap: anywhere; }
+.document-result small { opacity: .7; }
+.document-result a { margin-left: auto; color: inherit; text-decoration: underline; }
+.document-result summary { cursor: pointer; margin-top: 8px; font-size: .9em; }
+.document-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; font: inherit; }

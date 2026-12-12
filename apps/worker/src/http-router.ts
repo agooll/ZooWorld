@@ -1,3 +1,5 @@
+import { readSkills, reviseSkills } from "./thread-skills.ts";
+import { messagePage } from "./turn-queries.ts";
 import { isDirectModelReference, isValidBrowserRemoteInput, normalizeLegacyModelId } from "../../../packages/protocol/src/index.ts";
 import type {
   AcpEngineInfo,
@@ -55,7 +57,7 @@ export interface HttpRouterContext {
 
   connectDaemon(request: Request): Response;
   sseResponse(request: Request): Response;
-  bootstrap(threadId?: string): Bootstrap;
+  bootstrap(threadId?: string, paged?: boolean): Bootstrap;
   userSettings(): UserSettings;
   engine(): EngineInfo;
   engineUsage(windowDays?: number): EngineUsageInfo;
@@ -74,6 +76,7 @@ export interface HttpRouterContext {
   createBot(body: unknown): Response;
   updateBot(botId: string, body: unknown): Response;
   deleteBot(botId: string): Response;
+  deliverDocument(request: Request): Promise<Response>;
   uploadAttachment(body: unknown): Promise<Response>;
   serveAttachment(request: Request, attachmentId: string): Response;
 
@@ -199,7 +202,7 @@ export interface HttpRouterContext {
 
 async function routeSettingsAndProfiles(ctx: HttpRouterContext, url: URL, request: Request): Promise<Response | null> {
   if (url.pathname === "/api/bootstrap" && request.method === "GET") {
-    return jsonResponse(ctx.bootstrap(url.searchParams.get("thread") ?? undefined));
+    return jsonResponse(ctx.bootstrap(url.searchParams.get("thread") ?? undefined, url.searchParams.get("page") === "1"));
   }
   if (url.pathname === "/api/settings" && request.method === "GET") {
     return jsonResponse({ settings: ctx.userSettings(), engine: ctx.engine() });
@@ -326,6 +329,29 @@ async function routeBotsAndAttachments(ctx: HttpRouterContext, url: URL, request
     if (request.method === "PATCH") return ctx.updateBot(botId, await request.json());
     if (request.method === "DELETE") return ctx.deleteBot(botId);
   }
+  if(url.pathname==="/api/workbench/skills" && ["POST","GET"].includes(request.method)){
+    if(request.headers.get("x-aster-auth")!=="user")return jsonResponse({error:"请先登录"},401);
+    const id=url.searchParams.get("thread")??"";
+    if(!id||ctx.thread(id)?.kind!=="direct")return jsonResponse({error:"只支持当前个人会话"},400);
+    const key="learned-skills:"+id;
+    if(request.method==="GET")return jsonResponse({skills:readSkills(ctx.metaGet(key))});
+    try{
+      const body=await request.json() as Parameters<typeof reviseSkills>[1];
+      const skills=reviseSkills(ctx.metaGet(key),body);
+      ctx.metaSet(key,skills);
+      return jsonResponse({skills});
+    }catch(e){return jsonResponse({error:e instanceof Error?e.message:"技能无效"},400);}
+  }
+  if (url.pathname === "/api/workbench" && request.method === "GET") {
+    if (request.headers.get("x-aster-auth") !== "user") return jsonResponse({ error: "请先登录" }, 401);
+    const thread = url.searchParams.get("thread") ?? "";
+    const before = Number(url.searchParams.get("before") || Number.MAX_SAFE_INTEGER);
+    const files = ctx.query("SELECT m.id, m.thread_id, m.bot_id, m.created_at, m.attachments_json FROM messages m WHERE m.role='assistant' AND m.attachments_json IS NOT NULL AND m.created_at < ? ORDER BY m.created_at DESC LIMIT 60", before);
+    const history = ctx.query("SELECT id, role, substr(text,1,1600) AS text, created_at, EXISTS(SELECT 1 FROM turns t WHERE t.id=messages.turn_id AND t.status='completed') AS successful FROM messages WHERE thread_id=? AND role IN ('user','assistant') AND streaming=0 ORDER BY created_at DESC LIMIT 160", thread);
+    const stats = ctx.query("SELECT model, avg(ended_at-created_at) AS ms, avg(CASE WHEN json_valid(usage_json) THEN json_extract(usage_json,'$.costUsd') END) AS cost FROM (SELECT model, ended_at, created_at, usage_json FROM turns WHERE status='completed' AND model IS NOT NULL AND ended_at>=created_at ORDER BY ended_at DESC LIMIT 500) GROUP BY model");
+    return jsonResponse({ files:files.map(row=>({...row,bot:row.bot_id?ctx.botById(String(row.bot_id))?.name:""})), history, stats: Object.fromEntries(stats.map(row=>[String(row.model), {ms:row.ms,cost:row.cost}])) });
+  }
+  if (url.pathname === "/api/documents/deliver" && request.method === "POST") return ctx.deliverDocument(request);
   if (url.pathname === "/api/attachments/upload" && request.method === "POST") return ctx.uploadAttachment(await request.json());
   const attachmentMatch = url.pathname.match(/^\/api\/attachments\/([^/]+)$/);
   if (attachmentMatch && request.method === "GET") return ctx.serveAttachment(request, decodeURIComponent(attachmentMatch[1]!));
@@ -763,10 +789,19 @@ async function routeThreads(ctx: HttpRouterContext, url: URL, request: Request):
   if (action === "/messages" && request.method === "GET") {
     const thread = ctx.thread(threadId);
     if (!thread) return jsonResponse({ error: "会话不存在" }, 404);
+    const paged = url.searchParams.get("page") === "1";
+    if (paged && url.searchParams.has("before")) {
+      const id = url.searchParams.get("before");
+      const time = Number(url.searchParams.get("time"));
+      if (!id || !url.searchParams.has("time") || !Number.isSafeInteger(time)) {
+        return jsonResponse({ error: "Invalid history cursor" }, 400);
+      }
+      return jsonResponse(messagePage(ctx, threadId, { time, id }));
+    }
     const blockedTurn = ctx.queueBlockedTurn(threadId);
     const browserSession = ctx.browserSessionForThread(threadId);
     return jsonResponse({
-      messages: ctx.messages(threadId),
+      ...(paged ? messagePage(ctx, threadId) : { messages: ctx.messages(threadId) }),
       approvals: ctx.approvals(threadId),
       activeTurn: thread.activeTurnId ? ctx.turn(thread.activeTurnId) : undefined,
       latestTurn: ctx.latestTurn(threadId),

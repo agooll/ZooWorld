@@ -135,6 +135,7 @@ test("resolveTurnCTools enables browser_control across OpenCode, Multi-ACP, and 
   const host = {
     userSettings: () => ({ globalPermissions: { ...DEFAULT_GLOBAL_PERMISSIONS, computer: "ask" } }),
   };
+  const documents = ["document_read", "document_create", "document_edit", "document_convert", "document_ocr", "document_export"];
   const directThread = {
     id: "t-direct",
     title: "Chat",
@@ -169,19 +170,19 @@ test("resolveTurnCTools enables browser_control across OpenCode, Multi-ACP, and 
 
   assert.deepEqual(
     resolveTurnCTools(host, directThread, bot, "execute", false, "opencode/model", false, undefined).cToolNames,
-    ["memory_search", "memory_propose", "ask_model", "browser_control", "list_bots", "manage_room", "create_bot", "ask_user", "check_back", "wait_until", "todo_update", "schedule_routine"],
+    ["memory_search", "memory_propose", "ask_model", "browser_control", "list_bots", "manage_room", "create_bot", "ask_user", "check_back", "wait_until", "todo_update", "document_read", "document_create", "document_edit", "document_convert", "document_ocr", "document_export", "schedule_routine"],
   );
   assert.deepEqual(
     resolveTurnCTools(host, directThread, bot, "execute", false, "acp:claude/sonnet", false, undefined).cToolNames,
-    ["browser_control"],
+    ["browser_control", ...documents],
   );
   assert.deepEqual(
     resolveTurnCTools(host, directThread, bot, "execute", false, "pi:openai/gpt-4o", false, undefined).cToolNames,
-    ["memory_search", "memory_propose", "ask_model", "browser_control", "list_bots", "manage_room", "create_bot", "ask_user", "check_back", "wait_until", "todo_update", "schedule_routine"],
+    ["memory_search", "memory_propose", "ask_model", "browser_control", "list_bots", "manage_room", "create_bot", "ask_user", "check_back", "wait_until", "todo_update", "document_read", "document_create", "document_edit", "document_convert", "document_ocr", "document_export", "schedule_routine"],
   );
   assert.deepEqual(
     resolveTurnCTools(host, roomThread, bot, "execute", false, "acp:codex/o3", false, room).cToolNames,
-    ["browser_control"],
+    ["browser_control", ...documents],
   );
   assert.deepEqual(
     resolveTurnCTools(host, roomThread, bot, "execute", true, "acp:claude/sonnet", false, room).cToolNames,
@@ -194,7 +195,7 @@ test("resolveTurnCTools enables browser_control across OpenCode, Multi-ACP, and 
   const blockedBot = { ...bot, permissionOverrides: { computer: "never" } };
   assert.deepEqual(
     resolveTurnCTools(host, directThread, blockedBot, "execute", false, "acp:claude/sonnet", false, undefined).cToolNames,
-    [],
+    documents,
   );
 });
 

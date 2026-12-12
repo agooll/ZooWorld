@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { api, readableError } from "../../shared/api";
 import type { BotInfo, DaemonInfo, EngineInfo, GoalChecks, GoalDraftResponse, GoalInfo, RoomInfo } from "../../shared/types";
 import {
+  buildTeamSteps,
   createEmptyProbe,
   createEmptyStep,
   splitListInput,
@@ -46,6 +47,8 @@ export function GoalCreateSection(props: GoalCreateSectionProps) {
     loadMetrics,
   } = props;
 
+  const [front,setFront]=useState("");
+  const [back,setBack]=useState("");
   const [draftPrompt, setDraftPrompt] = useState("");
   const [drafting, setDrafting] = useState(false);
   const [draftPlan, setDraftPlan] = useState<GoalDraftResponse | null>(null);
@@ -112,7 +115,7 @@ export function GoalCreateSection(props: GoalCreateSectionProps) {
         instruction: step.instruction.trim(),
         acceptance: step.acceptance.trim(),
         accessMode: step.accessMode === "read" ? "readonly" : "write",
-        ...(step.dependsOnSeqs.length > 0 ? { dependsOn: step.dependsOnSeqs } : {}),
+        dependsOn: [...step.dependsOnSeqs],
         checks: { requireText: true },
       })),
       ...(createBoostMode ? { boostMode: true } : {}),
@@ -222,6 +225,24 @@ export function GoalCreateSection(props: GoalCreateSectionProps) {
           onChange={(event) => setDraftPrompt(event.target.value)}
           placeholder="用一句话描述要达成的目标，或贴入多行要点（例如：1. 检查 auth.ts 2. 修复过期校验 3. 运行单测）…"
         />
+        {activeRoom && <details open={activeRoom.settings?.templateId==="parallel-six"}>
+          <summary>六角色并行计划</summary>
+          <p>Lion → Owl → Fox 与 Wolf 并行 → Panda → Eagle → Lion 集成交付。写入步骤在独立副本执行，交付文件会被检查。</p>
+          <label>前端交付文件<input value={front} onChange={e=>setFront(e.target.value)} placeholder="apps/web/src/App.tsx"/></label>
+          <label>后端交付文件<input value={back} onChange={e=>setBack(e.target.value)} placeholder="apps/api/src/index.ts"/></label>
+          <button className="settings-inline-button" type="button" disabled={busy || !draftPrompt.trim()} onClick={()=>{
+            try {
+              const members=bots.filter(bot=>activeRoom.members.some(m=>m.botId===bot.id));
+              const steps=buildTeamSteps(members,front,back);
+              const result=validateAndBuildSteps(steps);
+              if(!result.canSubmit)throw Error(result.errors[0]);
+              resetCreateForm();setDraftPlan(null);setError("");
+              setCreateTitle(draftPrompt.trim().slice(0,60));setCreateObjective(draftPrompt.trim());
+              setCreateAcceptance("前后端完成集成，测试及独立审查逐项通过，并提供验证证据");
+              setCreateSteps(steps);setCreateMaxTotalAttempts(10);setManualExpanded(true);
+            }catch(err){setError(err instanceof Error?err.message:String(err));}
+          }}>生成可编辑的七步计划</button>
+        </details>}
         <div className="goal-draft-toolbar">
           <button
             type="button"

@@ -19,6 +19,7 @@ import { enqueueGoalVerifiedExtraction } from "./memory-extractor.ts";
 import { goalEvidenceDigest, normalizeChecks, readySteps } from "./goals.ts";
 import { sanitizeProbeMessage, sanitizeProbeResults, sanitizeVerificationCode } from "./probe-diagnostics.ts";
 import {
+  validatedStepChangeset,
   attachChangesetToReceipt,
   cleanupStepWorkspace,
   haltSiblings,
@@ -31,6 +32,7 @@ import {
   goalNonManualVerification,
   goalStepById,
   goalStepFromRow,
+  nearestWriteDependencies,
   hasWriteDescendant,
   latestVerification,
   publishGoal,
@@ -228,6 +230,13 @@ export async function performWriteback(
   }
 }
 
+export function sameReviewedFiles(reviewed:StepChangesetEntry[],current:StepChangesetEntry[]){
+  const signature=(x:StepChangesetEntry)=>JSON.stringify([x.path,x.action,x.baseSha256,x.sha256]);
+  const expected=new Set(reviewed.map(signature));
+  return expected.size===current.length && new Set(current.map(signature)).size===current.length &&
+    current.every(x=>expected.has(signature(x)));
+}
+
 export async function finalizeWriteStep(
   host: GoalHost,
   goal: GoalInfo,
@@ -237,6 +246,18 @@ export async function finalizeWriteStep(
   const fresh = goalStepById(host, step.id);
   if (!fresh || fresh.status !== "verifying") return;
   const scope: ContextScope = host.scopeForThread(goal.threadId);
+  if (fresh.resources?.includes("integration:verified")) {
+    const reviewed:StepChangesetEntry[]=[];
+    for(const parent of nearestWriteDependencies(goal,fresh)){
+      const frozen=validatedStepChangeset(host,goal,parent);
+      if(!frozen.ok){blockWriteStep(host,goal,fresh,frozen.reason,"conflict");return;}
+      reviewed.push(...frozen.entries);
+    }
+    if(!sameReviewedFiles(reviewed,entries)){
+      blockWriteStep(host,goal,fresh,"交付内容与已审核的变更集不一致，请重新审查","conflict");
+      return;
+    }
+  }
   const artifact = storeChangesetArtifact(host, fresh, entries, scope);
   if (!artifact.ok) {
     blockWriteStep(host, goal, fresh, `变更集无法冻结（${artifact.code}）：${artifact.reason}`, "conflict");

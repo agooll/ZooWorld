@@ -269,7 +269,7 @@ export interface GoalStepPayload {
 
 export const api = {
   threadContext: (threadId: string) => request<ThreadContext>(`/api/threads/${encodeURIComponent(threadId)}/context`),
-  bootstrap: () => request<Bootstrap>("/api/bootstrap"),
+  bootstrap: () => request<Bootstrap>("/api/bootstrap?page=1"),
   settings: () => request<{ settings: UserSettings; engine: EngineInfo }>("/api/settings"),
   updateSettings: (userPreferredDefaultModel: string | null) =>
     request<{ settings: UserSettings; engine: EngineInfo }>("/api/settings", {
@@ -742,8 +742,15 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  olderMessages: (threadId: string, cursor: { time: number; id: string }) =>
+    request<{ messages: MessageInfo[]; older?: { time: number; id: string } }>(
+      "/api/threads/" + encodeURIComponent(threadId) + "/messages?page=1&time=" + cursor.time + "&before=" + encodeURIComponent(cursor.id),
+    ),
+
   threadMessages: (threadId: string) =>
     request<{
+      older?: { time: number; id: string };
+      pinSummaries?: { id: string; text: string }[];
       messages: MessageInfo[];
       approvals: ApprovalInfo[];
       activeTurn?: TurnInfo;
@@ -755,7 +762,7 @@ export const api = {
       teamChanges?: TeamChangeReceiptInfo[];
       traces: TurnTraceInfo[];
     }>(
-      `/api/threads/${encodeURIComponent(threadId)}/messages`,
+      `/api/threads/${encodeURIComponent(threadId)}/messages?page=1`,
     ),
 
   traces: (threadId: string) =>

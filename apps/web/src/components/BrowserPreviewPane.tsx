@@ -1,3 +1,6 @@
+import { countRender } from "../shared/performance";
+import { useSyncExternalStore } from "react";
+import { frameChannel } from "../hooks/browserFrames";
 import {
   ArrowLeft,
   ArrowRight,
@@ -476,8 +479,10 @@ function BrowserSettingsMenu({
   );
 }
 
+const noFrames = () => () => {};
+
 export function BrowserPreviewPane({
-  session,
+  session: snapshot,
   sessionKey,
   onAction,
   onInteract,
@@ -503,6 +508,10 @@ export function BrowserPreviewPane({
   onConfigureBrowser?: () => void;
   onSwitchExecuteMode?: () => void;
 }) {
+  countRender("BrowserPreview");
+  const feed = frameChannel(snapshot);
+  const read = feed?.get ?? (() => snapshot);
+  const session = useSyncExternalStore(feed?.subscribe ?? noFrames, read, read);
   const hasTabs = (session?.tabs?.length ?? 0) > 0;
   const isFailed = session?.status === "failed";
   const hasLiveSession = Boolean(

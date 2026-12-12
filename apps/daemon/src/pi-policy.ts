@@ -1,3 +1,4 @@
+import { isDocumentTool } from "../../../packages/protocol/src/index.ts";
 import { realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { TurnExecutionMode } from "../../../packages/protocol/src/index.ts";
@@ -19,7 +20,7 @@ export default function asterGuard(pi) {
     const summary = {};
     const isAsterMcp = toolName.startsWith("mcp__aster__") || toolName.startsWith("mcp__aster_browser__")
       || toolName === "memory_search" || toolName === "memory_propose" || toolName === "list_bots" || toolName === "manage_room" || toolName === "create_bot" || toolName === "ask_model" || toolName === "ask_user" || toolName === "browser_control"
-      || toolName === "check_back" || toolName === "wait_until" || toolName === "schedule_routine" || toolName === "todo_update";
+      || toolName === "check_back" || toolName === "wait_until" || toolName === "schedule_routine" || isDocumentTool(toolName) || toolName === "todo_update";
     if (isAsterMcp) {
       for (const [k, v] of Object.entries(input)) {
         if (typeof v === "string") summary[k] = v.slice(0, 4100);

@@ -48,8 +48,19 @@
     "asar": false,
     "electronDist": "node_modules/electron/dist",
     "npmRebuild": false,
-    "publish": [{ "provider": "github", "owner": "agooll", "repo": "ZooWorld" }],
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "artifactName": "ZooWorld-Setup-${version}-${arch}.${ext}" },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "agooll",
+        "repo": "ZooWorld"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "ZooWorld-Setup-${version}-${arch}.${ext}"
+    },
     "win": {
       "target": "dir",
       "icon": "apps/desktop/assets/icon.ico",
@@ -57,8 +68,20 @@
     }
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "@tesseract.js-data/chi_sim": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "docx": "^9.16.2",
     "electron-updater": "^6.8.11",
+    "exceljs": "^4.4.0",
+    "image-size": "^1.2.1",
+    "jszip": "^3.10.2",
     "miniflare": "5.20261104.0-beta",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "pptxgenjs": "^4.0.1",
+    "tesseract.js": "^7.0.0",
     "ws": "8.22.0"
   },
   "devDependencies": {

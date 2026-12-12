@@ -1,3 +1,10 @@
+import { isolatedPanel } from "./isolatedPanel";
+import { countRender } from "../shared/performance";
+import type { Channel } from "../hooks/workspaceChannel";
+import { useSyncExternalStore } from "react";
+import { useVirtualMessages } from "../hooks/useVirtualMessages";
+import type { MessageHistory } from "../hooks/messageHistory";
+import { useStableHandler } from "../hooks/useStableHandler";
 import { CircleAlert, Clock, Pin, Route, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { resolveEngineCapabilities } from "../../../../packages/protocol/src/index.ts";
@@ -37,7 +44,7 @@ import { BrowserHitlInlineBar, type BrowserHitlAction } from "./BrowserPreviewPa
 import { RoomChatControls } from "./chat/RoomChatControls";
 import {
   describeLiveBotActivity,
-  getUserMessageQueueState,
+  indexMessageQueue,
   summarizeQueuedWork,
   type ComposerBusyMode,
 } from "./chat/chatStatus";
@@ -52,11 +59,14 @@ import {
 } from "./chat/ChatViewSections";
 import { RunControlStrip } from "./chat/RunControlStrip";
 import { ToolHistory } from "./chat/ToolHistory";
-import { Composer, type ComposerSlashAction } from "./Composer";
+import type { ComposerDraft } from "../hooks/composerDraft";
+import { DraftComposer, type ComposerSlashAction } from "./Composer";
 import { MessageItem } from "./MessageItem";
 import { type ModelScope } from "./ModelPicker";
 import { attributeToolHistory } from "./toolHistoryTurns";
 import { roomAvatarStack, groupPendingApprovals, routeLabelForMessage } from "./uiLayout";
+
+const ComposerPanel = isolatedPanel(DraftComposer);
 
 function shouldHideQueuedPlaceholder(
   message: MessageInfo,
@@ -98,9 +108,10 @@ const goalLabels: Record<GoalStatus, string> = {
 };
 
 interface ChatViewProps {
+  history: MessageHistory;
   thread: ThreadInfo | undefined;
-  messages: MessageInfo[];
-  approvals: ApprovalInfo[];
+  messageFeed: Channel<MessageInfo[]>;
+  approvalFeed: Channel<ApprovalInfo[]>;
   bots: BotInfo[];
   roomMentions: RoomMemberInfo[];
   room?: RoomInfo;
@@ -118,13 +129,12 @@ interface ChatViewProps {
   sending: boolean;
   running: boolean;
   interrupting: boolean;
-  draft: string;
+  draft: ComposerDraft;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   composerAttachments: AttachmentInfo[];
   attaching: boolean;
   onAttachFiles: (files: File[]) => void;
   onRemoveAttachment: (attachmentId: string) => void;
-  onDraftChange: (value: string) => void;
   onPrompt: (prompt: string) => void;
   onSend: () => void;
   onInterrupt: () => void;
@@ -218,9 +228,10 @@ interface ChatViewProps {
 }
 
 export function ChatView({
+  history,
   thread,
-  messages,
-  approvals,
+  messageFeed,
+  approvalFeed,
   bots,
   roomMentions,
   room,
@@ -244,7 +255,6 @@ export function ChatView({
   attaching,
   onAttachFiles,
   onRemoveAttachment,
-  onDraftChange,
   onPrompt,
   onSend,
   onInterrupt,
@@ -259,7 +269,7 @@ export function ChatView({
   onToggleContext,
   artifactCount = 0,
   previewOpen = false,
-  onOpenPreview,
+  onOpenPreview: onOpenPreviewHandler,
   goal,
   onModelChange,
   onFollowBotModel,
@@ -278,9 +288,9 @@ export function ChatView({
   onEffortChange,
   onEffortRetry,
   onOpenGrants,
-  onApprovalDecision,
+  onApprovalDecision: onApprovalDecisionHandler,
   traces,
-  onOpenTrace,
+  onOpenTrace: onOpenTraceHandler,
   turnMode = "execute",
   onTurnModeChange,
   turbo,
@@ -289,13 +299,13 @@ export function ChatView({
   onBoostChange,
   onUpdateThreadCwd,
   onUpdateThreadRefDirs,
-  onExecutePlan,
-  onEditAndFork,
+  onExecutePlan: onExecutePlanHandler,
+  onEditAndFork: onEditAndForkHandler,
   onSteer,
   onInterruptAndSend,
   onAddGoalInstruction,
-  onOpenChanges,
-  onRecoverTurn,
+  onOpenChanges: onOpenChangesHandler,
+  onRecoverTurn: onRecoverTurnHandler,
   recoveringTurnId,
   activeGoalCount,
   approvalMode = "ask",
@@ -315,10 +325,10 @@ export function ChatView({
   browserEnabled,
   onCreateBotThread,
   teamChanges,
-  onUndoTeamChange,
-  onReactMessage,
-  onPinMessage,
-  onSelectThread,
+  onUndoTeamChange: onUndoTeamChangeHandler,
+  onReactMessage: onReactMessageHandler,
+  onPinMessage: onPinMessageHandler,
+  onSelectThread: onSelectThreadHandler,
   questions = [],
   onAnswerQuestion,
   voiceConfig,
@@ -326,6 +336,23 @@ export function ChatView({
   autonomyVersion = 0,
   onPrioritizeThread,
 }: ChatViewProps) {
+  countRender("ChatView");
+  const messages = useSyncExternalStore(messageFeed.subscribe, messageFeed.get, messageFeed.get);
+  const snapshot = useSyncExternalStore(messageFeed.subscribeSnapshot, messageFeed.getSnapshot, messageFeed.getSnapshot);
+  // A stream may create a new placeholder before its first persisted snapshot.
+  const structure = messages.length === snapshot.length ? snapshot : messages;
+  const approvals = useSyncExternalStore(approvalFeed.subscribe, approvalFeed.get, approvalFeed.get);
+  const onOpenPreview = useStableHandler(onOpenPreviewHandler);
+  const onApprovalDecision = useStableHandler(onApprovalDecisionHandler);
+  const onOpenTrace = useStableHandler(onOpenTraceHandler);
+  const onExecutePlan = useStableHandler(onExecutePlanHandler);
+  const onEditAndFork = useStableHandler(onEditAndForkHandler);
+  const onOpenChanges = useStableHandler(onOpenChangesHandler);
+  const onRecoverTurn = useStableHandler(onRecoverTurnHandler);
+  const onUndoTeamChange = useStableHandler(onUndoTeamChangeHandler);
+  const onReactMessage = useStableHandler(onReactMessageHandler);
+  const onPinMessage = useStableHandler(onPinMessageHandler);
+  const onSelectThread = useStableHandler(onSelectThreadHandler);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
   const headerRef = useRef<HTMLElement>(null);
@@ -364,10 +391,22 @@ export function ChatView({
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const cwdTriggerRef = useRef<HTMLButtonElement>(null);
   const historyThreadKey = thread?.id ?? "";
+  const historyStatus = useSyncExternalStore(history.subscribe, history.get, history.get);
+  const pinSummaries = useSyncExternalStore(history.subscribe, history.pins, history.pins);
+  const pins = useMemo(() => {
+    const index = new Map(pinSummaries.map(pin => [pin.id, pin]));
+    for (const message of structure) {
+      if (message.pinned) index.set(message.id, message);
+      else index.delete(message.id);
+    }
+    return [...index.values()];
+  }, [structure, pinSummaries]);
+  const [pinTarget, setPinTarget] = useState<string | null>(null);
   const historyStateKey = (turnId: string) => `${historyThreadKey}:${turnId}`;
 
   useEffect(() => {
     stickToBottomRef.current = true;
+    setPinTarget(null);
   }, [thread?.id]);
 
   // 切会话重新默认收起；键里也带会话 id，避免切换瞬间串用旧展开状态。
@@ -421,14 +460,28 @@ export function ChatView({
     });
   };
 
+  // Observe geometry, not every token. A same-line edit needs no scroll work.
   useEffect(() => {
-    if (!stickToBottomRef.current) return;
-    const frame = requestAnimationFrame(() => {
-      const element = scrollRef.current;
-      if (element) element.scrollTop = element.scrollHeight;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [messages, approvals, activeTurn, queuedTurns, queueBlockedTurn, historyLoading]);
+    const viewport = scrollRef.current;
+    const column = viewport?.firstElementChild;
+    if (!viewport || !column || typeof ResizeObserver === "undefined") return;
+    let frame: number | undefined;
+    const follow = () => {
+      if (!stickToBottomRef.current || frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        if (stickToBottomRef.current) viewport.scrollTop = viewport.scrollHeight;
+      });
+    };
+    const observer = new ResizeObserver(follow);
+    observer.observe(column);
+    observer.observe(viewport);
+    follow();
+    return () => {
+      observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, [thread?.id, historyLoading, historyError]);
 
   const turnStatus = activeTurn?.status ?? (thread?.activeTurnId ? "running" : undefined);
   const activeSpeaker = activeTurn?.botId
@@ -450,12 +503,20 @@ export function ChatView({
     activeTurn?.id && messages.some((item) => item.role === "assistant" && item.turnId === activeTurn.id),
   );
   const empty = !historyLoading && !historyError && messages.length === 0;
+  const assistantByTurn = useMemo(() => {
+    const index = new Map<string, MessageInfo>();
+    for (const row of messages) {
+      if (row.role === "assistant" && row.turnId && !index.has(row.turnId)) index.set(row.turnId, row);
+    }
+    return index;
+  }, [messages]);
   const pendingApprovals = useMemo(() => approvals.filter((approval) => approval.status === "pending"), [approvals]);
+  const approvalById = useMemo(() => new Map(pendingApprovals.map(a => [a.id, a])), [pendingApprovals]);
   const { byTurn: pendingByTurn, inlineIds: inlineApprovalIds } = useMemo(
-    () => groupPendingApprovals(pendingApprovals, messages),
-    [pendingApprovals, messages],
+    () => groupPendingApprovals(pendingApprovals, structure),
+    [pendingApprovals, structure],
   );
-  const toolHistory = useMemo(() => attributeToolHistory(messages, approvals), [messages, approvals]);
+  const toolHistory = useMemo(() => attributeToolHistory(structure, approvals), [structure, approvals]);
   const meta = computeChatHeaderMeta({ thread, room, focusedBot, bots, engine, daemon, goal });
   const {
     threadBot, effectiveModel, selectedModelMeta, directModel, extraAcp,
@@ -465,12 +526,12 @@ export function ChatView({
   } = meta;
 
   const promptHistory = useMemo(
-    () => messages.filter((item) => item.role === "user" && item.text.trim()).map((item) => item.text),
-    [messages],
+    () => structure.filter((item) => item.role === "user" && item.text.trim()).map((item) => item.text),
+    [structure],
   );
   const userMessageById = useMemo(
-    () => new Map(messages.filter((item) => item.role === "user").map((item) => [item.id, item])),
-    [messages],
+    () => new Map(structure.filter((item) => item.role === "user").map((item) => [item.id, item])),
+    [structure],
   );
   const goalActive = Boolean(goal && !["completed", "failed", "cancelled"].includes(goal.status));
   const goalSteerAvailable = Boolean(goalActive && goal?.currentStepId && goal?.status === "running" && onAddGoalInstruction);
@@ -497,10 +558,7 @@ export function ChatView({
     () => summarizeQueuedWork(queuedTurns, activeTurn, thread?.kind),
     [queuedTurns, activeTurn, thread?.kind],
   );
-  const activeMessage = useMemo(
-    () => (activeTurn ? messages.find((item) => item.role === "assistant" && item.turnId === activeTurn.id) : undefined),
-    [activeTurn, messages],
-  );
+  const activeMessage = activeTurn ? assistantByTurn.get(activeTurn.id) : undefined;
   const liveActivity = useMemo(
     () => describeLiveBotActivity({ turn: activeTurn, message: activeMessage, pendingApprovals }),
     [activeTurn, activeMessage, pendingApprovals],
@@ -549,11 +607,11 @@ export function ChatView({
 
   const handleBusySend = (modeToRun: ComposerBusyMode) => {
     if (modeToRun === "goal_instruction") {
-      void onAddGoalInstruction?.(draft.trim());
+      void onAddGoalInstruction?.(draft.get().trim());
       return;
     }
     if (modeToRun === "steer") {
-      void onSteer?.(draft.trim());
+      void onSteer?.(draft.get().trim());
       return;
     }
     if (modeToRun === "interrupt") {
@@ -572,15 +630,45 @@ export function ChatView({
     onSend();
   };
 
+  const displayRows = useMemo(() => messages.filter(message => {
+    const turn = message.turnId ? turnsById[message.turnId] : undefined;
+    return !shouldHideQueuedPlaceholder(message, turn, activeTurn, queuedTurnIdSet,
+      toolHistory.byAnchorMessageId.get(message.id)?.records.length ?? 0,
+      message.role === "assistant" && message.turnId ? pendingByTurn.get(message.turnId)?.length ?? 0 : 0);
+  }), [messages, turnsById, activeTurn, queuedTurnIdSet, toolHistory, pendingByTurn]);
+  const virtual = useVirtualMessages(displayRows, historyThreadKey, scrollRef, stickToBottomRef);
+  const findRow = (selector: string, id?: string) => {
+    const find = () => scrollRef.current?.querySelector<HTMLElement>(selector);
+    if (!find() && id) virtual.mount(id);
+    return find();
+  };
+  useEffect(() => {
+    if (!pinTarget || historyStatus === "loading") return;
+    if (!displayRows.some(row => row.id === pinTarget)) {
+      if (historyStatus === "ready") void history.previous();
+      else setPinTarget(null);
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const el = findRow('[data-message-id="' + CSS.escape(pinTarget) + '"]', pinTarget);
+      if (el) {
+        stickToBottomRef.current = false;
+        el.scrollIntoView({ block: "center" });
+      }
+      setPinTarget(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pinTarget, historyStatus, history, displayRows]);
   const jumpToApproval = (approvalId: string) => {
-    const el = scrollRef.current?.querySelector<HTMLElement>(`[data-approval-id="${CSS.escape(approvalId)}"]`);
+    const turn = approvalById.get(approvalId)?.turnId;
+    const el = findRow('[data-approval-id="' + CSS.escape(approvalId) + '"]', turn ? assistantByTurn.get(turn)?.id : undefined);
     if (el) {
       stickToBottomRef.current = false;
       el.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   };
   const jumpToFailure = (turnId: string) => {
-    const el = scrollRef.current?.querySelector<HTMLElement>(`[data-turn-id="${CSS.escape(turnId)}"]`);
+    const el = findRow('[data-turn-id="' + CSS.escape(turnId) + '"]', assistantByTurn.get(turnId)?.id);
     if (el) {
       stickToBottomRef.current = false;
       el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -593,7 +681,37 @@ export function ChatView({
   const isAutonomousRoutineThread = Boolean(
     thread?.title?.startsWith("定时 ·") || thread?.title?.startsWith("监听 ·"),
   );
-  const composer = <Composer ref={composerRef} value={draft} disabled={historyLoading || (goalActive && !goalSteerAvailable)}
+  const routePending = useRef(false);
+  const fileKey=composerAttachments.map(file=>file.id).join(",");
+  const sendState = useRef({ thread: historyThreadKey, onSend, running, sending, fileKey, attaching, effectiveModel });
+  sendState.current = {thread:historyThreadKey,onSend,running,sending,fileKey,attaching,effectiveModel};
+  useEffect(()=>{sendState.current.thread=historyThreadKey;return ()=>{sendState.current.thread="";};},[historyThreadKey]);
+  const sendRouted = useStableHandler(async () => {
+    if (routePending.current) return;
+    const key = "zoo.route."+historyThreadKey;
+    if (!historyThreadKey || running || sending || sessionStorage.getItem(key)!=="yes") return onSend();
+    routePending.current=true;
+    const text=draft.get();
+    const valid=()=>sendState.current.thread===historyThreadKey && !sendState.current.running && !sendState.current.sending && !sendState.current.attaching && sendState.current.fileKey===fileKey && text===draft.get();
+    try {
+      const {chooseModel}=await import("../shared/workbench");
+      const stats=JSON.parse(sessionStorage.getItem(key+".stats")??"{}");
+      const current=engine.models.find(m=>m.id===effectiveModel);
+      const pool=engine.models.filter(m=>current && m.provider===current.provider && m.apiProfileId===current.apiProfileId && m.engine===current.engine);
+      const best=chooseModel(pool,text,composerAttachments.length>0,stats);
+      if(!valid())return;
+      if(best && best.id!==effectiveModel){
+        await onModelChange(best.id,"thread");
+        for(let i=0;valid()&&sendState.current.effectiveModel!==best.id&&i<25;i++) await new Promise(resolve=>setTimeout(resolve,40));
+        if(sendState.current.effectiveModel!==best.id)return;
+      }
+      if(valid())sendState.current.onSend();
+    }catch(err){console.warn("模型路由未完成，草稿已保留",err);}
+    finally {routePending.current=false;}
+  });
+  const changeBenchModel = useStableHandler(onModelChange);
+  const bench = useMemo(() => ({ latest: () => messageFeed.get().slice().reverse().find(m=>m.role==="assistant" && !m.streaming)?.text, thread: historyThreadKey, models: engine.models, select: onSelectThread, change: changeBenchModel }), [historyThreadKey, engine.models, onSelectThread, changeBenchModel, messageFeed]);
+  const composer = <ComposerPanel bench={bench} ref={composerRef} draft={draft} disabled={historyLoading || (goalActive && !goalSteerAvailable)}
     mode={extraAcp && turnMode === "plan" ? "execute" : turnMode}
     turbo={turbo}
     onTurboChange={!extraAcp && thread?.kind === "direct" ? onTurboChange : undefined}
@@ -633,14 +751,13 @@ export function ChatView({
     history={promptHistory}
     threadKey={thread?.id}
     nextSuggestion={!running && !isAutonomousRoutineThread && latestThreadTurn?.status === "completed" ? latestThreadTurn.nextSuggestion : undefined}
-    onChange={onDraftChange}
     onAttachFiles={onAttachFiles} onRemoveAttachment={onRemoveAttachment}
     onOpenSetupWizard={(seed) => onOpenSetupWizard?.({ seed })}
     {...(onSlashAction ? { onSlashAction } : {})}
     isRoom={thread?.kind === "room"}
     voiceEnabled={voiceConfig?.sttEnabled !== false}
     {...(voiceConfig?.language ? { voiceLang: voiceConfig.language } : {})}
-    onSend={onSend} />;
+    onSend={sendRouted} />;
   const mentionBar = roomMentions.length > 0 ? (
     <div className="mention-bar" aria-label="插入成员提及">
       <span>提及成员</span>
@@ -669,21 +786,35 @@ export function ChatView({
     () => (room ? roomAvatarStack(room.members, bots, 4) : null),
     [room, bots],
   );
+  const queueFor = useMemo(() => indexMessageQueue(turnsById, queuedTurns), [turnsById, queuedTurns]);
+  const receiptsByTurn = useMemo(() => {
+    const map = new Map<string, TeamChangeReceiptInfo[]>();
+    for (const receipt of teamChanges ?? []) {
+      if (!receipt.turnId) continue;
+      const group = map.get(receipt.turnId) ?? [];
+      group.push(receipt);
+      map.set(receipt.turnId, group);
+    }
+    return map;
+  }, [teamChanges]);
   const renderedMessageList = useMemo(
     () => (
-      <div className="message-list">
-        {messages.flatMap((message) => {
+      <div>
+        {historyStatus !== "idle" && (
+          <button type="button" className="history-more" disabled={historyStatus === "loading"} onClick={() => void history.previous()}>
+            {historyStatus === "loading" ? "\u52a0\u8f7d\u4e2d..." : historyStatus === "error" ? "\u91cd\u8bd5" : "\u67e5\u770b\u66f4\u65e9\u6d88\u606f"}
+          </button>
+        )}
+        <div ref={virtual.list} className="message-list virtual-rows" style={{ paddingTop: virtual.before, paddingBottom: virtual.after }}>
+        {displayRows.slice(virtual.start, virtual.end).map((message) => {
           const group = toolHistory.byAnchorMessageId.get(message.id);
           const turn = message.turnId ? turnsById[message.turnId] : undefined;
           const turnApprovals = message.role === "assistant" && message.turnId
             ? pendingByTurn.get(message.turnId) ?? []
             : [];
-          if (shouldHideQueuedPlaceholder(message, turn, activeTurn, queuedTurnIdSet, group?.records.length ?? 0, turnApprovals.length)) {
-            return [];
-          }
           const sourceUserMsg = message.sourceMessageId ? userMessageById.get(message.sourceMessageId) : undefined;
           const userQueueState = message.role === "user"
-            ? getUserMessageQueueState(message, turnsById, queuedTurns)
+            ? queueFor(message)
             : { queued: false, count: 0 };
           const rows = [
             <MessageItem
@@ -708,7 +839,7 @@ export function ChatView({
               threadKind={thread?.kind}
               onRecoverTurn={onRecoverTurn}
               recoveringTurnId={recoveringTurnId}
-              turnReceipts={message.turnId && teamChanges ? teamChanges.filter((r) => r.turnId === message.turnId) : undefined}
+              turnReceipts={message.turnId ? receiptsByTurn.get(message.turnId) : undefined}
               onUndoTeamChange={onUndoTeamChange}
               onReactMessage={onReactMessage}
               onPinMessage={onPinMessage}
@@ -725,12 +856,14 @@ export function ChatView({
               </div>,
             );
           }
-          return rows;
+          return <div key={message.id} data-row={message.id}>{rows}</div>;
         })}
+        </div>
       </div>
     ),
     [
       messages,
+      displayRows, history, historyStatus, virtual.list, virtual.start, virtual.end, virtual.before, virtual.after,
       bots,
       engine.models,
       traces,
@@ -751,11 +884,13 @@ export function ChatView({
       onOpenPreview,
       onRecoverTurn,
       onApprovalDecision,
-      teamChanges,
+      receiptsByTurn,
+      queueFor,
       onUndoTeamChange,
       onReactMessage,
       onPinMessage,
       onSelectThread,
+      voiceConfig?.language,
     ],
   );
 
@@ -954,24 +1089,24 @@ export function ChatView({
         ref={scrollRef}
         onScroll={(event) => {
           const element = event.currentTarget;
-          stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
+          const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
+          stickToBottomRef.current = nearBottom;
+          virtual.schedule();
+          if (!nearBottom && element.scrollTop < 60 && historyStatus === "ready") void history.previous();
         }}
       >
         <div className="chat-column">
-          {!historyLoading && !historyError && messages.some((m) => m.pinned) && (
+          {!historyLoading && !historyError && pins.length > 0 && (
             <div className="pinned-banner" aria-label="置顶消息列表">
               <Pin size={13} />
               <span>置顶重点</span>
               <div className="pinned-banner-chips">
-                {messages.filter((m) => m.pinned).map((m) => (
+                {pins.map((m) => (
                   <span key={m.id} className="pinned-chip-group">
                     <button
                       type="button"
                       className="pinned-jump-chip"
-                      onClick={() => {
-                        const el = scrollRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(m.id)}"]`);
-                        if (el) { stickToBottomRef.current = false; el.scrollIntoView({ behavior: "smooth", block: "center" }); }
-                      }}
+                      onClick={() => setPinTarget(m.id)}
                       title="跳转到该条置顶消息"
                     >
                       {m.text.replace(/\s+/g, " ").trim().slice(0, 36) || "消息片段"}
@@ -992,7 +1127,7 @@ export function ChatView({
               </div>
             </div>
           )}
-          {!historyLoading && !historyError && toolHistory.orphan.length > 0 && (
+          {!historyLoading && !historyError && historyStatus === "idle" && toolHistory.orphan.length > 0 && (
             <ToolHistory
               records={toolHistory.orphan}
               expanded={expandedHistory.has(historyStateKey("__orphan__"))}

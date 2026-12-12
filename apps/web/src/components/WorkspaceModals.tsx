@@ -1,3 +1,4 @@
+import { countRender } from "../shared/performance";
 import { CheckCircle2, CircleAlert, Info, X } from "lucide-react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { api, readableError } from "../shared/api";
@@ -487,6 +488,7 @@ function ToastBanner({ toast, onDismiss }: { toast: ToastState; onDismiss: () =>
 }
 
 export function WorkspaceModals(props: WorkspaceModalsProps) {
+  countRender("Tasks");
   return (
     <>
       <WorkspaceCoreModals {...props} />

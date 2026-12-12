@@ -5,6 +5,43 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { resolveBrowserAddressInput } from "../../../../../packages/protocol/src/index.ts";
+import { createComposerDraft } from "../../hooks/composerDraft.ts";
+
+test("composer draft delivers immediate input, functional edits and resets only to active subscribers", () => {
+  const draft = createComposerDraft();
+  const updates = [];
+  const unsubscribe = draft.subscribe(() => updates.push(draft.get()));
+  draft.set("你好");
+  draft.set("你好");
+  draft.set((text) => text + " @bot");
+  assert.equal(draft.get(), "你好 @bot");
+  draft.set("");
+  unsubscribe();
+  draft.set("next");
+  assert.deepEqual(updates, ["你好", "你好 @bot", ""]);
+  assert.equal(createComposerDraft().get(), "");
+});
+
+test("ordinary typing only changes toolbar state once and keeps the full send text", () => {
+  const draft = createComposerDraft();
+  let previous = draft.getToolbarSnapshot();
+  let changes = 0;
+  draft.subscribe(() => {
+    const current = draft.getToolbarSnapshot();
+    if (previous !== current) changes++;
+    previous = current;
+  });
+  const text = "连续输入abc".repeat(100);
+  for (const char of text) draft.set((value) => value + char);
+  assert.equal(changes, 1);
+  assert.equal(draft.get(), text);
+  draft.set("   ");
+  assert.equal(draft.getToolbarSnapshot(), "");
+  draft.set(" /pl");
+  assert.equal(draft.getToolbarSnapshot(), "/pl");
+  draft.set("/plan\nmore");
+  assert.equal(draft.getToolbarSnapshot(), "text");
+});
 
 const webRoot = path.resolve(import.meta.dirname, "../../..");
 
@@ -288,6 +325,13 @@ test("component render: manual paused room hides 0/0 bar and goal attachment war
     assert.equal(msgHtml.includes("这是给用户的简洁正文结论。"), true);
 
     // 9. 空闲正常模式下输入框底部不堆冗余快捷键文字
+    const longReply = { id: "long", role: "assistant", text: "**bold** " + "a".repeat(5000), tools: [], createdAt: 1 };
+    const renderReply = streaming => renderToStaticMarkup(createElement(MessageItem, {
+      message: { ...longReply, streaming }, bots: [],
+    }));
+    assert.ok(renderReply(true).includes("<strong>bold</strong>"));
+    assert.ok(renderReply(false).includes("<strong>bold</strong>"));
+
     const idleComposerHtml = renderToStaticMarkup(
       createElement(Composer, {
         value: "",
@@ -885,5 +929,155 @@ test("component render: manual paused room hides 0/0 bar and goal attachment war
     assert.equal(cwdHomeHtml.includes("选择文件夹…"), true);
   } finally {
     await vite.close();
+  }
+});
+
+import { eventBatch } from "../../hooks/eventBatch.ts";
+
+test("coalesce adjacent deltas, preserve order, cancel stale frames", (t) => {
+  const events = [];
+  const previous = [globalThis.requestAnimationFrame, globalThis.cancelAnimationFrame];
+  t.after(() => { [globalThis.requestAnimationFrame, globalThis.cancelAnimationFrame] = previous; });
+  let tick;
+  globalThis.requestAnimationFrame = cb => { tick = cb; return 1; };
+  globalThis.cancelAnimationFrame = () => {};
+  const batch = eventBatch(e => events.push(e));
+  const delta = { kind: "message.delta", messageId: "m", threadId: "t", field: "text", delta: "a" };
+  for (let i = 0; i < 100; i++) batch.push({ ...delta, cursor: String(i) });
+  tick();
+  assert.equal(events.length, 1);
+  assert.equal(events[0].delta, "a".repeat(100));
+  assert.equal(events[0].cursor, "99");
+  batch.push(delta);
+  batch.push({ ...delta, field: "thought" });
+  batch.push({ ...delta, messageId: "m2" });
+  batch.push({ ...delta, threadId: "t2" });
+  batch.push({ kind: "message.upsert" });
+  batch.push(delta);
+  batch.clear();
+  tick();
+  assert.deepEqual(events.slice(1).map(e => e.field ?? e.kind), ["text", "thought", "text", "text", "message.upsert"]);
+});
+
+import { createBrowserFeed, frameChannel } from "../../hooks/browserFrames.ts";
+
+test("frame changes notify the preview only, metadata still reaches App", () => {
+  const publish = createBrowserFeed();
+  const base = { threadId: "t", turnId: "a", status: "running", updatedAt: 1 };
+  const initial = publish("t", base);
+  const feed = frameChannel(initial);
+  let frames = 0;
+  const unsubscribe = feed.subscribe(() => frames++);
+  for (let i = 1; i <= 100; i++) {
+    assert.equal(publish("t", { ...base, updatedAt: i, frameDataUrl: String(i) }), undefined);
+  }
+  assert.equal(frames, 100);
+  assert.equal(feed.get().frameDataUrl, "100");
+  unsubscribe();
+  assert.ok(publish("t", { ...base, status: "waiting_human", pauseId: "p" }));
+  assert.ok(publish("other", base));
+});
+
+import { countRender, installPerformanceMonitor } from "../../shared/performance.ts";
+
+test("diagnostics bound samples, filter unrelated events and expose durations only", (t) => {
+  const original = globalThis.PerformanceObserver;
+  t.after(() => { globalThis.PerformanceObserver = original; });
+  const callbacks = {};
+  globalThis.PerformanceObserver = class {
+    static supportedEntryTypes = ["longtask", "event"];
+    constructor(cb) { this.cb = cb; }
+    observe({ type }) { callbacks[type] = this.cb; }
+    disconnect() {}
+  };
+  const perf = installPerformanceMonitor();
+  callbacks.event({ getEntries: () => [{ name: "click", duration: 5000 }, { name: "input", duration: 32 }] });
+  callbacks.longtask({ getEntries: () => Array.from({ length: 520 }, (_, i) => ({ duration: i + 50 })) });
+  assert.deepEqual(perf.report().event, { samples: 1, p95Ms: 32, maxMs: 32 });
+  assert.deepEqual(perf.report().longtask, { samples: 500, p95Ms: 544, maxMs: 569 });
+  countRender("ChatView");
+  countRender("ChatView");
+  assert.deepEqual(perf.report().renders, { ChatView: 2 });
+  perf.reset();
+  assert.deepEqual(perf.report().renders, {});
+  perf.stop();
+});
+
+import { markdownChunks } from "./markdownChunks.ts";
+import { rowOffsets, visibleRange } from "../../hooks/useVirtualMessages.ts";
+import { createHistory, mergePage } from "../../hooks/messageHistory.ts";
+import { createChannel } from "../../hooks/workspaceChannel.ts";
+import { upsertMessage, upsertApproval, upsertBotTask, indexedRow } from "../../shared/storeHelpers.ts";
+
+test("virtual rows bound DOM work over 10000 messages and respect tall rows", () => {
+  const ids = Array.from({ length: 10000 }, (_, i) => String(i));
+  const offsets = rowOffsets(ids, new Map([["5", 4000]]));
+  for (const top of [0, 3400, 70000, offsets.at(-1) - 800]) {
+    const { start, end } = visibleRange(offsets, top, 800);
+    assert.ok(offsets[start] <= top && offsets[end] >= top + 800);
+    assert.ok(end - start <= 22);
+  }
+  assert.equal(visibleRange(offsets, 3400, 800).start <= 5, true);
+  assert.deepEqual(visibleRange([0], 0, 800), { start: 0, end: 0 });
+});
+
+test("streaming Markdown seals complete blocks without splitting fences, lists and tables", () => {
+  const prefix = "# Title\n\n~~~ts\nfoo\n\nbar\n~~~\n\n- a\n\n- b\n\n";
+  const text = prefix + "|A|B|\n|---|---|\n|1|2|";
+  let chunks;
+  for (let i = 1; i <= text.length; i++) {
+    chunks = markdownChunks(text.slice(0,i), chunks);
+    assert.equal(chunks.blocks.join("") + chunks.tail, text.slice(0,i));
+  }
+  assert.equal(chunks.blocks.length, 3);
+  assert.equal(chunks.prefix, prefix);
+  assert.equal(markdownChunks("replacement", chunks).tail, "replacement");
+  assert.equal(markdownChunks(text + "\n\n[x]: /a", chunks).blocks.length, 0);
+});
+
+test("pagination waits for demand, ignores duplicate requests and stale selection", async () => {
+  const calls = [], results = [];
+  const history = createHistory((thread, cursor) => new Promise(resolve => calls.push({ thread, cursor, resolve })),
+    rows => results.push(...rows), assert.fail);
+  const cursor = { id: "m", time: 10 };
+  history.reset("a",cursor);
+  assert.equal(calls.length,0);
+  const first = history.previous();
+  await history.previous();
+  assert.equal(calls.length,1);
+  history.reset("b",cursor);
+  calls[0].resolve({ messages: ["old"] });
+  await first;
+  assert.deepEqual(results,[]);
+  const second = history.previous();
+  calls[1].resolve({ messages: ["new"] });
+  await second;
+  assert.deepEqual(results,["new"]);
+  assert.equal(history.get(),"idle");
+  assert.deepEqual(mergePage([{id:"1",createdAt:1},{id:"2",createdAt:1}], [{id:"2",createdAt:1,text:"live"}]).map(m=>m.text),[undefined,"live"]);
+});
+
+test("message deltas only notify live subscribers and snapshots do not lose text", () => {
+  const channel = createChannel("");
+  let live = 0, snapshots = 0;
+  channel.subscribe(() => live++);
+  channel.subscribeSnapshot(() => snapshots++);
+  for (let i = 0; i < 100; i++) channel.stream(t => t + "a");
+  assert.equal(live,100);
+  assert.equal(snapshots,0);
+  channel.set(t => t + "b");
+  assert.equal(channel.getSnapshot(),"a".repeat(100) + "b");
+  assert.equal(snapshots,1);
+});
+
+test("ID indexes stay valid after insertion, updates and reordering", () => {
+  for (const upsert of [upsertMessage, upsertBotTask, upsertApproval]) {
+    const original = [{ id:"a", createdAt:2 }];
+    const added = upsert(original,{ id:"b", createdAt:1 });
+    const updated = upsert(added,{ id:"a", createdAt:2, text:"updated" });
+    assert.equal(indexedRow(original,"a"),0);
+    assert.equal(indexedRow(updated,"a"),1);
+    assert.equal(updated.length,2);
+    assert.equal(updated[1].text,"updated");
   }
 });

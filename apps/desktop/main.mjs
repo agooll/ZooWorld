@@ -1,3 +1,4 @@
+import { installWorkbench } from "./workbench.mjs";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -701,8 +702,23 @@ function setupNavigation() {
   window.webContents.on("did-navigate", (_event, url) => {
     if (!allowed(url)) void showErrorPage("页面被导航到不受信任的来源，已停止加载。", "UNTRUSTED_NAVIGATION");
   });
-  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  // A local microphone request needs an explicit, per-use native confirmation.
+  let microphoneGranted = false;
+  const ownPage = (contents, url) => {
+    try { return mode === "local" && contents === window?.webContents && new URL(url).origin === expectedOrigin && new URL(contents.getURL()).origin === expectedOrigin; }
+    catch { return false; }
+  };
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (permission !== "media" || !details.isMainFrame || !ownPage(contents, details.requestingUrl) ||
+        details.mediaTypes?.length !== 1 || details.mediaTypes[0] !== "audio") return callback(false);
+    void dialog.showMessageBox(window, { type: "question", message: "允许 Zoo World 使用麦克风录音？", buttons: ["取消", "允许"], defaultId: 0, cancelId: 0 })
+      .then(({ response }) => {
+        microphoneGranted = response === 1 && ownPage(contents, details.requestingUrl);
+        callback(microphoneGranted);
+      }, () => callback(false));
+  });
+  session.defaultSession.setPermissionCheckHandler((contents, permission, origin, details) =>
+    microphoneGranted && permission === "media" && details.mediaType === "audio" && ownPage(contents, origin));
 }
 
 async function showErrorPage(message, code = "STARTUP_FAILED") {
@@ -959,6 +975,7 @@ else {
       { label: "编辑", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
       { label: "显示", submenu: [{ role: "resetZoom" , label: "实际大小" }, { role: "zoomIn", label: "放大" }, { role: "zoomOut", label: "缩小" }, { role: "togglefullscreen", label: "全屏" }] },
     ]));
+    installWorkbench({ipcMain, trustedSender, dialog, getMode: () => mode, Notification});
     ipcMain.handle("aster:info", (event) => { trustedSender(event, false); return desktopInfo(); });
     ipcMain.handle("aster:update:status", (event) => { trustedSender(event, false); return desktopUpdater.status(); });
     ipcMain.handle("aster:update:check", (event) => { trustedSender(event, false); return desktopUpdater.check(); });

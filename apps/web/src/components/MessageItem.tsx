@@ -1,5 +1,7 @@
+import { countRender } from "../shared/performance";
+import { markdownChunks, type MarkdownChunks } from "./chat/markdownChunks";
 import { Activity, BookOpen, Check, CircleAlert, Compass, Eye, FileCode2, FileText, GitBranch, Pin, Play, RefreshCw, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, Undo2, Volume2, VolumeX } from "lucide-react";
-import { isValidElement, memo, useEffect, useState, type ReactNode } from "react";
+import { isValidElement, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { isTtsSupported, speakText, stopSpeaking } from "../hooks/useVoiceInput";
@@ -613,6 +615,42 @@ function deriveAssistantStatus(message: MessageInfo, turn?: TurnInfo, queued?: b
   return { effectiveStatus, turnError, isUnknownResult };
 }
 
+interface BodyProps {
+  messageId: string;
+  visibleText: string;
+  onPreviewArtifact?: (artifactId: string) => void;
+}
+
+const ReplyBody = memo(function ReplyBody({ streaming, visibleText, ...props }: BodyProps & { streaming: boolean }) {
+  const previous = useRef<MarkdownChunks | undefined>(undefined);
+  const chunks = streaming ? markdownChunks(visibleText, previous.current) : undefined;
+  useLayoutEffect(() => { previous.current = chunks; }, [chunks]);
+  if (!chunks) return <MarkdownBlock {...props} visibleText={visibleText} />;
+  return <>
+    {chunks.blocks.map((text, index) => <MarkdownBlock key={index} {...props} visibleText={text} />)}
+    {chunks.tail && <MarkdownBlock key={chunks.blocks.length} {...props} visibleText={chunks.tail} />}
+  </>;
+});
+
+const MarkdownBlock = memo(function MarkdownBlock({ messageId, visibleText, onPreviewArtifact }: BodyProps) {
+  countRender("MarkdownBlock");
+  return (
+    <ReactMarkdown
+      remarkPlugins={markdownPlugins}
+      components={{
+        a: ({ node: _node, ...linkProps }) => <a {...linkProps} target="_blank" rel="noreferrer" />,
+        pre: ({ node: _node, children, ...preProps }) => (
+          <PreviewablePreBlock messageId={messageId} onPreviewArtifact={onPreviewArtifact} {...preProps}>
+            {children}
+          </PreviewablePreBlock>
+        ),
+      }}
+    >
+      {visibleText}
+    </ReactMarkdown>
+  );
+});
+
 function AssistantMessageArticle(props: MessageItemProps) {
   const {
     message,
@@ -675,7 +713,7 @@ function AssistantMessageArticle(props: MessageItemProps) {
       : "rest");
 
   return (
-    <article className={`message message-assistant ${message.pinned ? "is-pinned" : ""}`} data-message-id={message.id} aria-label={`${speaker} 的回复`}>
+    <article className={`message message-assistant ${message.pinned ? "is-pinned" : ""}`} data-message-id={message.id} data-turn-id={message.turnId} aria-label={`${speaker} 的回复`}>
       <div className={`assistant-avatar ${bot?.avatar ? "has-emoji" : ""}`} aria-hidden="true">
         <BotFace avatar={bot?.avatar} seed={bot?.id} mood={avatarMood} />
       </div>
@@ -718,21 +756,24 @@ function AssistantMessageArticle(props: MessageItemProps) {
 
         {visibleText && (
           <div className="markdown">
-            <ReactMarkdown
-              remarkPlugins={markdownPlugins}
-              components={{
-                a: ({ node: _node, ...linkProps }) => <a {...linkProps} target="_blank" rel="noreferrer" />,
-                pre: ({ node: _node, children, ...preProps }) => (
-                  <PreviewablePreBlock messageId={message.id} onPreviewArtifact={onPreviewArtifact} {...preProps}>
-                    {children}
-                  </PreviewablePreBlock>
-                ),
-              }}
-            >
-              {visibleText}
-            </ReactMarkdown>
+            <ReplyBody messageId={message.id} visibleText={visibleText}
+              streaming={!!message.streaming} onPreviewArtifact={onPreviewArtifact} />
           </div>
         )}
+
+        {message.attachments?.map(file => (
+          <section className="document-result" key={file.id}>
+            <div>
+              <strong>{file.name}</strong>
+              <small>{Math.max(1, Math.ceil(file.size / 1024))} KB</small>
+              <a href={`/api/attachments/${encodeURIComponent(file.id)}`} download={file.name}>下载文件</a>
+            </div>
+            {file.preview && <details>
+              <summary>文字预览</summary>
+              <pre>{file.preview}</pre>
+            </details>}
+          </section>
+        ))}
 
         {showReceipt && (
           <WorkReceiptFooter
@@ -830,6 +871,7 @@ function AssistantMessageArticle(props: MessageItemProps) {
 }
 
 export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
+  countRender("MessageItem");
   const { message, queued, queuedReplyCount, canEditFork, onEditAndFork, onPinMessage } = props;
   if (message.role === "user") {
     return (
@@ -845,4 +887,13 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
     );
   }
   return <AssistantMessageArticle {...props} />;
+}, (previous, next) => {
+  // Derived approval groups can be rebuilt even when their members did not change.
+  const keys = Object.keys(previous) as (keyof MessageItemProps)[];
+  return keys.length === Object.keys(next).length && keys.every((key) => {
+    const a = previous[key];
+    const b = next[key];
+    return Object.is(a, b) || (Array.isArray(a) && Array.isArray(b)
+      && a.length === b.length && a.every((item, i) => Object.is(item, b[i])));
+  });
 });

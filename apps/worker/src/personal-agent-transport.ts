@@ -56,7 +56,7 @@ export function createSseStreamResponse(params: {
   one: <T extends Row>(q: string, ...b: unknown[]) => T | undefined;
   query: <T extends Row>(q: string, ...b: unknown[]) => T[];
   flushAllDrafts: () => void;
-  buildBootstrap: (threadId?: string) => unknown;
+  buildBootstrap: (threadId?: string, paged?: boolean) => unknown;
 }): Response {
   const url = new URL(params.request.url);
   const since = Number(params.request.headers.get("last-event-id") || url.searchParams.get("since") || 0) || 0;
@@ -71,8 +71,8 @@ export function createSseStreamResponse(params: {
       const oldest = params.one<Row>("SELECT MIN(seq) AS seq FROM events");
       const cursor = params.getCursor();
       const reset = since === 0 || since > cursor || since < asNumber(oldest?.seq) - 1;
-      const replay = params.query<Row>("SELECT * FROM events WHERE seq > ? ORDER BY seq", since);
-      for (const row of reset ? [] : replay) {
+      const replay = reset ? [] : params.query<Row>("SELECT * FROM events WHERE seq > ? ORDER BY seq", since);
+      for (const row of replay) {
         const payload = JSON.parse(asString(row.payload, "{}")) as Record<string, unknown>;
         write(asNumber(row.seq), { kind: row.kind, cursor: String(row.seq), ...payload });
       }
@@ -80,7 +80,7 @@ export function createSseStreamResponse(params: {
       write(params.getCursor(), {
         kind: "sync",
         cursor: String(params.getCursor()),
-        bootstrap: params.buildBootstrap(url.searchParams.get("thread") ?? undefined),
+        bootstrap: params.buildBootstrap(url.searchParams.get("thread") ?? undefined, url.searchParams.get("page") === "1"),
       });
       const heartbeat = setInterval(() => {
         try {

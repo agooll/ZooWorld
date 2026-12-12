@@ -621,3 +621,12 @@ test("Phase C: reconcileReplanProbeObligations enforces scoped matching, workspa
   }
   assert.throws(() => inheritProbeSpecs([], twentyOneSteps.flatMap((x) => x.checks.probes)), /最多 20/);
 });
+
+test("parallel roots and downstream join retain explicitly empty dependencies", () => {
+  const steps = parseSteps([
+    { instruction: "frontend", dependsOn: [] },
+    { instruction: "backend", dependsOn: [] },
+    { instruction: "integration", dependsOn: [1, 2] },
+  ]);
+  assert.deepEqual(steps.map(s => s.dependsOn), [[], [], [1, 2]]);
+});

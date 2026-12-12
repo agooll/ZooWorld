@@ -1,3 +1,5 @@
+import { executeDocument, documentTitles } from "./document-tools.ts";
+import { isDocumentTool } from "../../../packages/protocol/src/index.ts";
 /**
  * C1/C2 本机工具通道：逐轮独立 ACP 进程 + 随机 capability + 回环 HTTP 网关。
  *
@@ -131,6 +133,7 @@ function hasIdentityArgument(args: Record<string, unknown>): string | undefined 
 }
 
 function toolTitle(tool: CToolName): string {
+  if (isDocumentTool(tool)) return documentTitles[tool];
   return tool === "memory_search" ? "记忆搜索"
     : tool === "memory_propose" ? "记忆提议"
     : tool === "browser_control" ? "受控浏览器"
@@ -151,6 +154,7 @@ function toolEventOutput(tool: CToolName, result: unknown): string {
   const record = result && typeof result === "object" && !Array.isArray(result)
     ? result as Record<string, unknown>
     : {};
+  if (isDocumentTool(tool)) return String(record.name ?? record.source ?? documentTitles[tool]);
   if (tool === "list_bots") {
     const botCount = Array.isArray(record.bots) ? record.bots.length : 0;
     const roomCount = Array.isArray(record.rooms) ? record.rooms.length : 0;
@@ -771,7 +775,7 @@ export class CToolRuntime {
     }
     const rawSessionId = typeof body.sessionId === "string" ? body.sessionId : "";
     const sessionId = rawSessionId
-      || (binding.allowBoundSessionFallback && (tool === "browser_control" || binding.allowAnyToolSessionFallback) ? binding.sessionId : "");
+      || (binding.allowBoundSessionFallback && (tool === "browser_control" || isDocumentTool(tool) || binding.allowAnyToolSessionFallback) ? binding.sessionId : "");
     if (!sessionId || sessionId !== binding.sessionId) {
       this.log({ event: "session_mismatch", turnId: binding.turnId, capDigest: binding.capDigest });
       return { status: 409, payload: { ok: false, code: "SESSION_MISMATCH", error: "工具调用与当前轮次会话不一致" } };
@@ -858,6 +862,9 @@ export class CToolRuntime {
       return { status: 403, payload: { ok: false, code: "CAP_REVOKED", error: "工具能力已撤销，结果未返回" } };
     }
     let finalResult = result;
+    if (result.ok && isDocumentTool(tool)) {
+      finalResult = await executeDocument(binding.turnId, requestId, tool, args, () => binding.state === "active");
+    }
     if (finalResult.ok && tool === "browser_control" && this.options.executeBrowserAction) {
       if (!isValidBrowserArgs(args)) {
         finalResult = { ok: false, code: "INVALID_ARGS", error: "受控浏览器操作参数无效" };

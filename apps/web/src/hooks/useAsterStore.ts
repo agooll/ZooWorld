@@ -1,3 +1,7 @@
+import { useSyncExternalStore } from "react";
+import { createChannel } from "./workspaceChannel";
+import { createHistory, mergePage } from "./messageHistory";
+import { createBrowserFeed } from "./browserFrames";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { api, ApiError, readableError } from "../shared/api";
 import {
@@ -6,6 +10,7 @@ import {
   upsertApproval,
   upsertGoal,
   upsertMemory,
+  indexedRow,
   upsertMessage,
   upsertQueuedTurn,
   upsertThread,
@@ -227,7 +232,7 @@ function applyMessageOrTurnEvent(event: ServerEvent, deps: MessageTurnDeps): boo
     case "message.delta":
       if (event.threadId === currentThreadId) {
         deps.setMessages((current) => {
-          const base = current.find((m) => m.id === event.messageId) ?? emptyStreamingMessage(event.threadId, event.messageId);
+          const base = current[indexedRow(current, event.messageId)] ?? emptyStreamingMessage(event.threadId, event.messageId);
           return upsertMessage(current, { ...base, [event.field]: base[event.field] + event.delta, streaming: true });
         });
       }
@@ -235,8 +240,8 @@ function applyMessageOrTurnEvent(event: ServerEvent, deps: MessageTurnDeps): boo
     case "message.tool":
       if (event.threadId === currentThreadId) {
         deps.setMessages((current) => {
-          const base = current.find((m) => m.id === event.messageId) ?? emptyStreamingMessage(event.threadId, event.messageId);
-          const idx = base.tools.findIndex((tool) => tool.id === event.tool.id);
+          const base = current[indexedRow(current, event.messageId)] ?? emptyStreamingMessage(event.threadId, event.messageId);
+          const idx = indexedRow(base.tools, event.tool.id);
           const tools = [...base.tools];
           if (idx === -1) tools.push(event.tool);
           else tools[idx] = event.tool;
@@ -321,20 +326,32 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
   const [engine, setEngine] = useState<EngineInfo | null>(null);
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
   const [daemon, setDaemon] = useState<DaemonStatus>({ online: false });
-  const [threads, setThreads] = useState<ThreadInfo[]>([]);
+  const [threadsFeed] = useState(() => createChannel<ThreadInfo[]>([]));
+  const setThreads = threadsFeed.set;
+  const threads = useSyncExternalStore(threadsFeed.subscribe, threadsFeed.get, threadsFeed.get);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<MessageInfo[]>([]);
-  const [approvals, setApprovals] = useState<ApprovalInfo[]>([]);
+  const [messageFeed] = useState(() => createChannel<MessageInfo[]>([]));
+  const messages = useSyncExternalStore(messageFeed.subscribeSnapshot, messageFeed.getSnapshot, messageFeed.getSnapshot);
+  const setMessages = messageFeed.set;
+  const [history] = useState(() => createHistory(api.olderMessages,
+    rows => setMessages(current => mergePage(rows, current)),
+    error => notify(readableError(error, "\u52a0\u8f7d\u5386\u53f2\u5931\u8d25"))));
+  const [approvalFeed] = useState(() => createChannel<ApprovalInfo[]>([]));
+  const setApprovals = approvalFeed.set;
   const [approvalGrants, setApprovalGrants] = useState<ApprovalGrantInfo[]>([]);
   const [approvalAudits, setApprovalAudits] = useState<ApprovalAuditInfo[]>([]);
   const [activeTurn, setActiveTurn] = useState<TurnInfo | null>(null);
   const [queuedTurns, setQueuedTurns] = useState<TurnInfo[]>([]);
   const [queueBlockedTurn, setQueueBlockedTurn] = useState<TurnInfo | null>(null);
   const [turnsById, setTurnsById] = useState<Record<string, TurnInfo>>({});
+  const [publishFrame] = useState(createBrowserFeed);
   const [browserSessions, setBrowserSessions] = useState<Record<string, BrowserSessionState>>({});
-  const [routines, setRoutines] = useState<RoutineInfo[]>([]);
+  const [routinesFeed] = useState(() => createChannel<RoutineInfo[]>([]));
+  const setRoutines = routinesFeed.set;
   const [settings, setSettings] = useState<UserSettings>({ schemaVersion: 1 });
-  const [goals, setGoals] = useState<GoalInfo[]>([]);
+  const [goalsFeed] = useState(() => createChannel<GoalInfo[]>([]));
+  const setGoals = goalsFeed.set;
+  const goals = useSyncExternalStore(goalsFeed.subscribe, goalsFeed.get, goalsFeed.get);
   const [memories, setMemories] = useState<MemoryInfo[]>([]);
   const [savedPlans, setSavedPlans] = useState<SavedPlanInfo[]>([]);
   const [questions, setQuestions] = useState<UserQuestionInfo[]>([]);
@@ -460,6 +477,7 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
       setDaemon(data.daemon);
       setThreads([...data.threads].sort(byNewest));
       setActiveThreadId(nextActiveId);
+      history.reset(nextActiveId ?? "", data.older, data.pinSummaries);
       setMessages(data.messages);
       setApprovals(data.approvals);
       setApprovalGrants(data.approvalGrants ?? []);
@@ -513,6 +531,7 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
     historyRequestRef.current += 1;
     composerEpochRef.current += 1;
     pendingSendRef.current = null;
+    history.reset("");
     activeThreadIdRef.current = null;
     setActiveThreadId(null);
     setMessages([]);
@@ -532,6 +551,7 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
 
   const selectThread = useCallback(async (threadId: string) => {
     const requestId = ++historyRequestRef.current;
+    history.reset(threadId);
     composerEpochRef.current += 1;
     pendingSendRef.current = null;
     activeThreadIdRef.current = threadId;
@@ -557,8 +577,8 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
       hydrateTurnsState(data, false);
       setTeamChanges(data.teamChanges ?? []);
       if (data.browserSession) {
-        const session = data.browserSession;
-        setBrowserSessions((current) => ({ ...current, [threadId]: session }));
+        const session = publishFrame(threadId, data.browserSession);
+        if (session) setBrowserSessions((current) => ({ ...current, [threadId]: session }));
       }
       setMessages((current) => {
         let merged = data.messages;
@@ -575,6 +595,7 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
         return merged;
       });
       mergeTraces(data.traces ?? []);
+      history.reset(threadId, data.older, data.pinSummaries);
       void api.questions(threadId).then((res) => {
         if (historyRequestRef.current === requestId && activeThreadIdRef.current === threadId) {
           setQuestions(res.questions ?? []);
@@ -586,9 +607,20 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
     } finally {
       if (historyRequestRef.current === requestId) setHistoryLoading(false);
     }
-  }, [hydrateTurnsState, mergeTraces, onResetComposerRef]);
+  }, [hydrateTurnsState, mergeTraces, onResetComposerRef, notify, publishFrame]);
 
   const handleServerEvent = useCallback((event: ServerEvent) => {
+    if ((event.kind === "turn.status" || event.kind === "goal.upsert") && typeof document !== "undefined" && document.hidden) {
+      const task = event.kind === "turn.status" ? event.turn : event.goal;
+      if ((task.status === "completed" || task.status === "failed") && !notifiedTasks.has(task.id)) {
+        notifiedTasks.add(task.id);
+        if (notifiedTasks.size > 300) notifiedTasks.delete(notifiedTasks.values().next().value!);
+        const text = (event.kind === "goal.upsert" ? "目标" : "对话任务") + (task.status === "completed" ? "已完成" : "执行失败");
+        const desktop = (window as unknown as {asterDesktop?:{workbench?: (action:string,input:{text:string})=>Promise<unknown>}}).asterDesktop;
+        if (desktop?.workbench) void desktop.workbench("notify", {text}).catch(()=>{});
+        else if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Zoo World", {body:text});
+      }
+    }
     const currentThreadId = activeThreadIdRef.current;
     if (event.kind === "hello" || event.kind === "ping") return;
     if (event.kind === "error") {
@@ -613,7 +645,11 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
       if (data.inboxSummary) setInboxSummary(data.inboxSummary);
       if (data.attentionTurns) setAttentionTurns(data.attentionTurns);
       if (data.activeThreadId === currentThreadId) {
-        setMessages(data.messages);
+        const loaded = messageFeed.get();
+        const overlaps = loaded.length && data.messages.some(row => indexedRow(loaded, row.id) >= 0);
+        if (!data.older || !overlaps) history.reset(currentThreadId, data.older, data.pinSummaries);
+        else history.setPins(data.pinSummaries ?? []);
+        setMessages(data.older && overlaps ? mergePage(loaded, data.messages) : data.messages);
         setApprovals(data.approvals);
         setQuestions(data.questions ?? []);
         hydrateTurnsState(data, false);
@@ -656,7 +692,8 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
     if (event.kind === "browser.session.upsert") {
       const targetThreadId = event.session.threadId;
       if (targetThreadId) {
-        setBrowserSessions((current) => ({ ...current, [targetThreadId]: event.session }));
+        const session = publishFrame(targetThreadId, event.session);
+        if (session) setBrowserSessions((current) => ({ ...current, [targetThreadId]: session }));
       }
       return;
     }
@@ -699,7 +736,8 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
     })) return;
     applyMessageOrTurnEvent(event, {
       currentThreadId, queuedTurnsRef, turnsByIdRef,
-      setMessages, setApprovals, setTurnsById, setQueuedTurns, setActiveTurn, setQueueBlockedTurn, setThreads,
+      setMessages: event.kind === "message.delta" || event.kind === "message.tool" ? messageFeed.stream : setMessages,
+      setApprovals, setTurnsById, setQueuedTurns, setActiveTurn, setQueueBlockedTurn, setThreads,
       setPendingApprovalsAll, setAttentionTurns, scheduleTraceRefresh,
     });
   }, [hydrateTurnsState, loadBootstrap, mergeTraces, notify, onResetComposerRef, scheduleTraceRefresh]);
@@ -713,10 +751,10 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
     engine, setEngine,
     desktopInfo,
     daemon,
-    threads, setThreads,
+    threadsFeed, threads, setThreads,
     activeThreadId,
     messages, setMessages,
-    approvals, setApprovals,
+    messageFeed, approvalFeed, setApprovals,
     approvalGrants, setApprovalGrants,
     approvalAudits, setApprovalAudits,
     activeTurn, setActiveTurn,
@@ -724,9 +762,9 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
     queueBlockedTurn, setQueueBlockedTurn,
     turnsById, setTurnsById,
     browserSessions, setBrowserSessions,
-    routines, setRoutines,
+    routinesFeed, setRoutines,
     settings,
-    goals, setGoals,
+    goalsFeed, goals, setGoals,
     memories, setMemories,
     savedPlans, setSavedPlans,
     questions, setQuestions,
@@ -741,8 +779,10 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
     autonomyVersion,
     needsLogin,
     bootstrapLoading, bootstrapError, setBootstrapError,
-    historyLoading, historyError,
+    history, historyLoading, historyError,
     activeThreadIdRef, composerEpochRef, pendingSendRef, queuedTurnsRef, turnsByIdRef,
     loadTrace, applySettings, loadBootstrap, selectThread, clearActiveThread,
   };
 }
+
+const notifiedTasks = new Set<string>();

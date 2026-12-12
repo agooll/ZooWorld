@@ -26,6 +26,7 @@ import { bufferTurnForLlmMemoryCapture, flushLlmMemoryCapture } from "./memory-l
 import { maybeEnqueueRoomAutoHandoff } from "./turn-context.ts";
 import { tryDeferTurnForAutoRetry, wakeLeaseConflictRetriesOnTurnEnd } from "./turn-retry.ts";
 import {
+  assistantDraft,
   draft,
   flushDraft,
   hasQueuedTurns,
@@ -1048,12 +1049,9 @@ export function applyDaemonEvent(
     });
     return;
   }
-  const row = host.one<Row>("SELECT * FROM messages WHERE turn_id = ? AND role = 'assistant'", turnId);
-  if (!row) return;
-  const messageId = asString(row.id);
-  const threadId = asString(row.thread_id);
-  const entry = draft(host, messageId);
+  const entry = assistantDraft(host, turnId);
   if (!entry) return;
+  const { id: messageId, threadId } = entry.message;
   if (event.type === "phase") {
     recordTrace(host, turnId, `phase:${event.phase}`, "phase", { phase: event.phase });
     return;

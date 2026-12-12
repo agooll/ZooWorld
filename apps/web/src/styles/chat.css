@@ -1518,6 +1518,8 @@ details[open] > summary .details-chevron {
 }
 
 .composer textarea {
+  field-sizing: content;
+  overflow-y: auto;
   display: block;
   width: 100%;
   min-height: 22px;
@@ -2008,3 +2010,17 @@ details[open] > summary .details-chevron {
   .chat-view.is-empty .chat-column { padding-top: 32px; }
   .empty-brand-mark { margin-bottom: 16px; }
 }
+
+.history-more {
+  align-self: center;
+  margin: 8px auto;
+  padding: 6px 14px;
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.chat-scroll:has(.virtual-rows) { overflow-anchor: none; }
+.message-list.virtual-rows { gap: 0; flex: none; }
+.virtual-rows > [data-row] { display: flow-root; padding-bottom: 18px; }
+.virtual-rows .approval-list-inline { margin-top: 12px; }

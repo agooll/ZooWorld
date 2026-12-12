@@ -46,6 +46,7 @@ import {
   goalFromRow,
   goalNonManualVerification,
   goalStepById,
+  nearestWriteDependencies,
   hasWriteDescendant,
   latestVerification,
   publishGoal,
@@ -345,11 +346,12 @@ export async function startGoalStep(host: GoalHost, goal: GoalInfo, step: GoalSt
   }
   let dispatchWorkspace = step.workspace;
   let workspaceBase = step.workspaceBase;
-  if (accessMode === "write") {
+  const reviewMerged = accessMode === "readonly" && nearestWriteDependencies(goal, step).some(parent => parent.writebackState !== "applied");
+  if (accessMode === "write" || reviewMerged) {
     // P3：写步骤必须先拿到独立隔离工作区；准备/合并失败时保持 pending 不派发。
     const prepared = await prepareWriteStepWorkspace(host, goal, step, attempt, target);
     if (!prepared.ok) {
-      markGoalBlocked(host, goal, step, `写步骤隔离工作区未就绪（${prepared.code}）：${prepared.reason}`, "replan");
+      markGoalBlocked(host, goal, step, `步骤隔离工作区未就绪（${prepared.code}）：${prepared.reason}`, "replan");
       recordGoalEvent(host, goal.id, step.id, "step.workspace_rejected", { code: prepared.code, reason: prepared.reason });
       return false;
     }

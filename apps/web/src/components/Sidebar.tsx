@@ -1,3 +1,4 @@
+import { countRender } from "../shared/performance";
 import {
   Activity,
   AlertTriangle,
@@ -29,7 +30,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { api } from "../shared/api";
 import { useOverlayLayer } from "../hooks/useOverlayLayer";
 import { usePwaInstall } from "../hooks/usePwaInstall";
@@ -261,6 +262,7 @@ function SidebarThreadsSection({
   onDeleteThread: (thread: ThreadInfo) => void;
   onClose: () => void;
 }) {
+  const botsById = useMemo(() => new Map(bots.map(bot => [bot.id, bot])), [bots]);
   const sectionLabel = scopedBot
     ? `与「${scopedBot.name}」的对话 (${activeThreads.length})`
     : "最近会话";
@@ -280,7 +282,7 @@ function SidebarThreadsSection({
           </div>
         ) : activeThreads.map((thread) => {
           const active = thread.id === activeThreadId;
-          const bot = bots.find((item) => item.id === thread.botId);
+          const bot = thread.botId ? botsById.get(thread.botId) : undefined;
           return (
             <div key={thread.id} className={`thread-item-row ${active ? "is-active" : ""}`}>
               <button
@@ -707,6 +709,7 @@ export function Sidebar({
   onOpenCommandPalette,
   pinnedAppsCount = 0,
 }: SidebarProps) {
+  countRender("Sidebar");
   const [searchQuery, setSearchQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);

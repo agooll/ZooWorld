@@ -1,3 +1,4 @@
+import {findSkill} from "./thread-skills.ts";
 import {
   isDirectModelReference,
   isMultiAcpModelReference,
@@ -556,6 +557,7 @@ export function buildTurnExecutionPayload(
     isGoalTurn?: boolean;
     hasBrowserControl?: boolean;
     hasMemoryTools?: boolean;
+    hasDocumentTools?: boolean;
     hasTeamTools?: boolean;
     hasReadHandoffTool?: boolean;
     toolCount?: number;
@@ -678,8 +680,16 @@ export function buildTurnExecutionPayload(
       : "[已开通工具能力 · 群务维护与跨模型复核]\nZoo World 已为你开通「list_bots」「manage_room」「create_bot」「ask_model」工具：若用户明确要求更新当前群的共同职责公告（action=\"set_announcement\"）、改群名、增减成员或新开群话题（new_topic），可直接调用 manage_room 处理；需要另一模型交叉核对结论时，可调用 ask_model。")
     : "";
   const pinnedNotes: string[] = [];
+  if (input.hasDocumentTools && isToolMode && !input.isGoalTurn) {
+    pinnedNotes.push("文档任务请优先使用 document_read、document_ocr（扫描件按页识别）、document_create、document_edit、document_convert、document_export。source 只填本轮文件名。生成或编辑成功会自动交付下载卡片，不要虚构路径或重复导出。转换为文字重排，需说明版式限制。");
+  }
+
   const maybeMeta = (host as unknown as { metaGet?: (k: string) => unknown }).metaGet;
   if (typeof maybeMeta === "function") {
+    if(thread.kind==="direct" && !input.isGoalTurn && !input.overridePrompt && isToolMode){
+      const skill=findSkill(maybeMeta.call(host,"learned-skills:"+thread.id),input.displayText);
+      if(skill)pinnedNotes.push("[本会话用户确认的技能 "+skill.trigger+" v"+skill.version+"] 仅按本轮要求使用，沿用当前工具权限和审批。\n"+skill.instructions);
+    }
     const profileBlock = formatUserProfilePrompt(getUserProfile({ metaGet: (k) => maybeMeta.call(host, k) }));
     if (profileBlock) pinnedNotes.push(profileBlock);
   }

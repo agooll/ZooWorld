@@ -1,3 +1,4 @@
+import { deliverDocument } from "./document-delivery.ts";
 import { DurableObject } from "cloudflare:workers";
 import type {
   ArtifactRef,
@@ -524,7 +525,7 @@ export class PersonalAgentDO extends DurableObject<Env> {
       one: (q, ...b) => this.one(q, ...b),
       query: (q, ...b) => this.query(q, ...b),
       flushAllDrafts: () => { for (const [id] of this.drafts) flushDraft(this.turnHost(), id); },
-      buildBootstrap: (tid) => bootstrap(this.workspaceHost(), tid),
+      buildBootstrap: (tid, paged) => bootstrap(this.workspaceHost(), tid, paged),
     });
   }
 
@@ -1181,7 +1182,7 @@ export class PersonalAgentDO extends DurableObject<Env> {
       metaSet: (k, v) => this.metaSet(k, v),
       connectDaemon: (req) => connectDaemon(this.daemonRegistryHost(), req),
       sseResponse: (req) => this.sseResponse(req),
-      bootstrap: (tId) => bootstrap(this.workspaceHost(), tId),
+      bootstrap: (tId, paged) => bootstrap(this.workspaceHost(), tId, paged),
       userSettings: () => userSettings(this.workspaceHost()),
       engine: () => this.engine(),
       engineUsage: (w) => engineUsage(this.workspaceHost(), w),
@@ -1201,6 +1202,7 @@ export class PersonalAgentDO extends DurableObject<Env> {
       archiveBot: (id, archived) => archiveBot(this.botStoreHost(), id, archived),
       deleteBot: (id) => deleteBot(this.botStoreHost(), id),
       questionWaits: this.questionWaits,
+      deliverDocument: (request) => deliverDocument(this.turnHost(), request, body => uploadAttachment(this.threadStoreHost(), body)),
       uploadAttachment: (b) => uploadAttachment(this.threadStoreHost(), b),
       serveAttachment: (req, id) => serveAttachment(this.threadStoreHost(), req, id),
       goals: (tId) => listGoals(this.goalHost(), tId),

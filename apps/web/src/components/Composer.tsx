@@ -1,6 +1,12 @@
+import { lazy, Suspense } from "react";
+import type { BenchContext } from "./Workbench";
+const Workbench = lazy(() => import("./Workbench"));
+import { countRender } from "../shared/performance";
 import { ArrowUp, BookOpen, Check, ChevronDown, CircleAlert, Compass, FileText, LoaderCircle, Mic, MicOff, Paperclip, Play, Square, X, Zap } from "lucide-react";
 import {
   forwardRef,
+  useCallback,
+  useSyncExternalStore,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -8,7 +14,8 @@ import {
   type ForwardedRef,
   type KeyboardEvent,
 } from "react";
-import { useVoiceInput } from "../hooks/useVoiceInput";
+import type { ComposerDraft } from "../hooks/composerDraft";
+import { useVoiceInput, speakText, stopSpeaking } from "../hooks/useVoiceInput";
 import type { AttachmentInfo, TurnMode } from "../shared/types";
 import { getTextOnlyAttachmentWarning, type ComposerBusyMode } from "./chat/chatStatus";
 import { parseSlashSetupCommand } from "./personaSetup";
@@ -39,6 +46,8 @@ export type ComposerSlashAction =
   | "resume_all";
 
 interface ComposerProps {
+  bench?: BenchContext;
+  draftStore?: ComposerDraft;
   value: string;
   placeholder?: string;
   mode?: TurnMode;
@@ -154,6 +163,7 @@ function ComposerSlashPalette({
 export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer(
   {
     value,
+    draftStore, bench,
     placeholder = "给 Zoo World 发送消息…",
     mode = "execute",
     turbo = false,
@@ -197,24 +207,51 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   },
   forwardedRef: ForwardedRef<HTMLTextAreaElement>,
 ) {
+  countRender("Composer");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const splitRef = useRef<HTMLDivElement | null>(null);
   const valueRef = useRef(value);
   valueRef.current = value;
+  const [benchOpen, setBenchOpen] = useState(false);
   const [busyMenuOpen, setBusyMenuOpen] = useState(false);
   const [dismissedSuggestion, setDismissedSuggestion] = useState<string | null>(null);
   const [doubleEnterHintUntil, setDoubleEnterHintUntil] = useState(0);
   const lastQueueEnterAtRef = useRef(0);
+  const [talk,setTalk] = useState(false);
+  const talkWaiting = useRef(false);
   const voice = useVoiceInput({
     enabled: voiceEnabled && !disabled,
     lang: voiceLang,
     onTranscript: (chunk) => {
-      const cur = valueRef.current;
+      const cur = draftStore?.get() ?? valueRef.current;
       const sep = cur && !/[\s\n]$/.test(cur) ? " " : "";
       onChange(`${cur}${sep}${chunk}`);
     },
   });
+  useEffect(()=>{
+    if(!talk)return;
+    const end=()=>{voice.stop();stopSpeaking();setTalk(false);talkWaiting.current=false;};
+    if (disabled || voice.error || document.hidden) { end(); return; }
+    document.addEventListener("visibilitychange",end);
+    return ()=>document.removeEventListener("visibilitychange",end);
+  },[talk,disabled,voice.error,voice.stop]);
+  useEffect(()=>{
+    if(!talk)return;
+    if(running){voice.stop();talkWaiting.current=true;return;}
+    if(!talkWaiting.current)return;
+    talkWaiting.current=false;
+    let alive=true;
+    const timer=setTimeout(()=>{
+      const reply=bench?.latest();
+      if(!reply||!speakText(reply,{lang:voiceLang,onEnd:()=>{if(alive&&!document.hidden)voice.start();}}))setTalk(false);
+    },350);
+    return ()=>{alive=false;clearTimeout(timer);stopSpeaking();};
+  },[talk,running,threadKey]);
+  useEffect(()=>{
+    setTalk(false);talkWaiting.current=false;
+    return ()=>{voice.stop();};
+  },[threadKey,voice.stop]);
   const slashItems = buildSlashItems({
     value,
     isRoom,
@@ -272,22 +309,32 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     };
   }, [busyMenuOpen]);
 
-  const setRefs = (node: HTMLTextAreaElement | null) => {
+  const setRefs = useCallback((node: HTMLTextAreaElement | null) => {
     textareaRef.current = node;
     if (typeof forwardedRef === "function") forwardedRef(node);
     else if (forwardedRef) forwardedRef.current = node;
-  };
+  }, [forwardedRef]);
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
-    textarea.style.height = "0px";
-    const sh = textarea.scrollHeight;
-    textarea.style.height = `${Math.min(Math.max(sh, 22), 140)}px`;
-    textarea.style.overflowY = sh > 140 ? "auto" : "hidden";
-  }, [value]);
+    const nativeSizing = window.CSS?.supports("field-sizing", "content");
+    const sync = () => {
+      // Let the browser own typing, selection and IME. Only external edits
+      // (clear, history, mentions, voice, etc.) need to write to the DOM.
+      if (draftStore && textarea.value !== draftStore.get()) textarea.value = draftStore.get();
+      if (nativeSizing) return;
+      textarea.style.height = "0px";
+      const sh = textarea.scrollHeight;
+      textarea.style.height = Math.min(Math.max(sh, 22), 140) + "px";
+      textarea.style.overflowY = sh > 140 ? "auto" : "hidden";
+    };
+    sync();
+    return draftStore?.subscribe(sync);
+  }, [draftStore, value]);
 
   const handleSubmit = () => {
+    const value = draftStore?.get() ?? valueRef.current;
     if (voice.listening) voice.stop();
     const slashSetup = onOpenSetupWizard ? parseSlashSetupCommand(value) : { matched: false };
     if (slashSetup.matched) {
@@ -320,6 +367,8 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    const value = draftStore?.get() ?? valueRef.current;
     const activeSuggestion = nextSuggestion
       && nextSuggestion !== dismissedSuggestion
       && !value.trim()
@@ -328,7 +377,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
       && !running
       ? nextSuggestion
       : "";
-    if (event.key === "Tab" && activeSuggestion && !event.nativeEvent.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    if (event.key === "Tab" && activeSuggestion && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       event.preventDefault();
       onChange(activeSuggestion);
       return;
@@ -339,8 +388,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     }
     if (
       event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
+      !event.shiftKey
     ) {
       event.preventDefault();
       // 运行中且处于排队模式：1.5s 内连按两次 Enter 立即触发插队/转向，不打断常规单按逻辑
@@ -366,7 +414,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
       return;
     }
     const el = textareaRef.current;
-    if (!el || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!el || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.key === "ArrowUp" && history.length > 0 && el.selectionStart === 0 && el.selectionEnd === 0) {
       event.preventDefault();
       if (historyIndexRef.current === -1) stashedDraftRef.current = value;
@@ -483,7 +531,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
       <textarea
         ref={setRefs}
         rows={1}
-        value={value}
+        value={draftStore ? undefined : value}
         disabled={disabled || sending}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
@@ -514,6 +562,8 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
       />
       <div className="composer-footer">
         <div className="composer-tools">
+          {bench && <button type="button" className="icon-button" title="工作台 · 文件与知识库" aria-label="打开工作台" onClick={()=>setBenchOpen(true)}><FileText size={16}/></button>}
+          {benchOpen && bench && <Suspense fallback={<span>载入中…</span>}><Workbench startTalk={voiceEnabled && !disabled && !running && !sending && !isRoom ? ()=>{setTalk(true);voice.start();}:undefined} hasFiles={attachments.length>0} key={bench.thread} context={bench} initial={draftStore?.get() ?? value} close={()=>setBenchOpen(false)} attach={attachmentsDisabled || uploading ? undefined : onAttachFiles} insert={text=>onChange([draftStore?.get() ?? value,text].filter(Boolean).join("\n\n"))}/></Suspense>}
           <button
             type="button"
             className="icon-button composer-attach"
@@ -524,6 +574,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           >
             {uploading ? <LoaderCircle className="spin" size={16} /> : <Paperclip size={16} />}
           </button>
+          {talk && <button type="button" onClick={()=>{voice.stop();stopSpeaking();setTalk(false);talkWaiting.current=false;}}>结束对话</button>}
           {voiceEnabled && (
             <button
               type="button"
@@ -769,3 +820,12 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     </form>
   );
 });
+
+type DraftComposerProps = Omit<ComposerProps, "value" | "onChange"> & { draft: ComposerDraft };
+
+export const DraftComposer = forwardRef<HTMLTextAreaElement, DraftComposerProps>(
+  function DraftComposer({ draft, ...props }, ref) {
+    const value = useSyncExternalStore(draft.subscribe, draft.getToolbarSnapshot, draft.getToolbarSnapshot);
+    return <Composer {...props} ref={ref} draftStore={draft} value={value} onChange={draft.set} />;
+  },
+);

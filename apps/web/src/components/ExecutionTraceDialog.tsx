@@ -1,5 +1,5 @@
 import { Activity, BookOpen, ChevronDown, CircleAlert, Clock3, Cpu, Gauge, Layers, LoaderCircle, ShieldCheck, Wrench, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ModelOption, TraceMemorySelection, TraceOutcome, TraceToolInfo, TurnTraceInfo } from "../shared/types";
 import { approvalWaitLabel, formatDuration, liveOutcome, timelineRows, traceFreezeAt } from "./traceTimeline.ts";
@@ -146,7 +146,7 @@ function toolDuration(tool: TraceToolInfo, live: boolean, now: number): string {
   return live ? `已运行 ${formatDuration(Math.max(0, now - tool.startedAt))}` : "结束时间未回报";
 }
 
-function ToolDetail({ tool, live, now }: { tool: TraceToolInfo; live: boolean; now: number }) {
+const ToolDetail = memo(function ToolDetail({ tool, live, now }: { tool: TraceToolInfo; live: boolean; now: number }) {
   // 轮次已结束却仍停在 running 的工具：结果是未知，不能按运行中或成功展示。
   const unreported = tool.status === "running" && !live;
   const status = tool.denied ? "已拒绝" : unreported ? "结果未回报" : toolStatusLabels[tool.status];
@@ -198,7 +198,7 @@ function ToolDetail({ tool, live, now }: { tool: TraceToolInfo; live: boolean; n
       </div>
     </details>
   );
-}
+});
 
 function ExecutionTraceView({
   trace,
@@ -251,7 +251,7 @@ function ExecutionTraceView({
           <p className="trace-empty">本轮没有工具调用记录。</p>
         ) : (
           <div className="trace-tool-list">
-            {trace.tools.map((tool) => <ToolDetail tool={tool} live={live} now={now} key={tool.id} />)}
+            {trace.tools.map((tool) => <ToolDetail tool={tool} live={live} now={tool.endedAt === undefined && tool.startedAt !== undefined ? now : 0} key={tool.id} />)}
           </div>
         )}
       </section>

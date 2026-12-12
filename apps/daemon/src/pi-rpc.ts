@@ -1,3 +1,4 @@
+import { isDocumentTool } from "../../../packages/protocol/src/index.ts";
 ﻿// Pi RPC 执行器：由 daemon 启动 @earendil-works/pi-coding-agent，
 // 复用本机已验证的 API 绑定（Key / Base URL / Model），把 Pi 的工具循环
 // 映射成 Aster 的 turn.event / tool.upsert / approval.request 协议。
@@ -812,7 +813,7 @@ export class PiRpcClient {
     const { readOnly, isShell, isConnector, pathInfo, shellReason } = policy;
     if (isConnector) {
       const normalizedTool = toolName.startsWith("mcp__aster__") ? toolName.slice("mcp__aster__".length) : toolName;
-      const mappedCTool = normalizedTool === "memory_search" || normalizedTool === "memory_propose" || normalizedTool === "list_bots" || normalizedTool === "manage_room" || normalizedTool === "create_bot" || normalizedTool === "ask_model"
+      const mappedCTool = isDocumentTool(normalizedTool) || normalizedTool === "memory_search" || normalizedTool === "memory_propose" || normalizedTool === "list_bots" || normalizedTool === "manage_room" || normalizedTool === "create_bot" || normalizedTool === "ask_model"
         ? normalizedTool
         : undefined;
       if (mappedCTool) {

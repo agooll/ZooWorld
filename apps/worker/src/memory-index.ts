@@ -348,10 +348,17 @@ export function scoreAndSelectMemories(
   });
 
   scored.sort((a, b) => b.score - a.score || b.memory.updatedAt - a.memory.updatedAt);
-  let sliced = scored.slice(0, limit);
+  const seenFacts = new Set<string>();
+  const unique = scored.filter(({memory:m})=>{
+    const identity=JSON.stringify([m.scope,m.botId,m.roomId,m.threadId,normalizeMemoryKey(m.key),m.value.trim()]);
+    if(seenFacts.has(identity))return false;
+    seenFacts.add(identity);
+    return true;
+  });
+  let sliced = unique.slice(0, limit);
   if (includeUserBaseline) {
     const reservedSlots = Math.min(4, Math.max(1, Math.floor(limit / 2)));
-    const userItems = scored.filter((item) => item.memory.scope === "user").slice(0, reservedSlots);
+    const userItems = unique.filter((item) => item.memory.scope === "user").slice(0, reservedSlots);
     const missingUserItems = userItems.filter((u) => !sliced.some((s) => s.memory.id === u.memory.id));
     if (missingUserItems.length > 0) {
       const keepLexical = Math.max(0, limit - missingUserItems.length);

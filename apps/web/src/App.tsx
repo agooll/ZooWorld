@@ -1,9 +1,14 @@
+import { countRender } from "./shared/performance";
+import { isolatedPanel } from "./components/isolatedPanel";
+import { useSyncExternalStore, type ComponentProps } from "react";
+import type { Channel } from "./hooks/workspaceChannel";
 import { CircleAlert, LoaderCircle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, readableError } from "./shared/api";
 import { isOngoing, upsertThread, type ToastState, type ToastTone } from "./shared/storeHelpers";
 import { useAsterStore } from "./hooks/useAsterStore";
 import { useThreadActions } from "./hooks/useThreadActions";
+import { createComposerDraft } from "./hooks/composerDraft";
 import { useTurnActions } from "./hooks/useTurnActions";
 import { AsterMark } from "./components/AsterMark";
 import { ChatView } from "./components/ChatView";
@@ -30,7 +35,26 @@ import { SourceBadge } from "./components/SourceBadge";
 import { activeGoalCount, contextBrowserEnabled } from "./components/uiLayout";
 import type { Bootstrap, BrowserConfig, BrowserRemoteInputAction, EngineUsageInfo, TurnMode } from "./shared/types";
 
+const RailPanel = isolatedPanel(BotRail);
+const ChatPanel = isolatedPanel(ChatView);
+const ThreadPanel = isolatedPanel(function ThreadPanel({ feed, ...props }: Omit<ComponentProps<typeof Sidebar>, "threads"> & {
+  feed: Channel<ComponentProps<typeof Sidebar>["threads"]>;
+}) {
+  const threads = useSyncExternalStore(feed.subscribe, feed.get, feed.get);
+  return <Sidebar {...props} threads={threads} />;
+});
+type ModalProps = ComponentProps<typeof WorkspaceModals>;
+const TaskPanels = isolatedPanel(function TaskPanels({ goalsFeed, routinesFeed, ...props }: Omit<ModalProps, "goals" | "routines"> & {
+  goalsFeed: Channel<ModalProps["goals"]>;
+  routinesFeed: Channel<ModalProps["routines"]>;
+}) {
+  const goals = useSyncExternalStore(goalsFeed.subscribe, goalsFeed.get, goalsFeed.get);
+  const routines = useSyncExternalStore(routinesFeed.subscribe, routinesFeed.get, routinesFeed.get);
+  return <WorkspaceModals {...props} goals={goals} routines={routines} />;
+});
+
 export default function App() {
+  countRender("App");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SectionId | null>(null);
   const [engineUsage, setEngineUsage] = useState<EngineUsageInfo | null | undefined>(undefined);
@@ -67,7 +91,8 @@ export default function App() {
   const [rightExpanded, setRightExpanded] = useState(false);
   const workspaceLayout = useWorkspaceLayout(contextOpen);
   const [loginToken, setLoginToken] = useState("");
-  const [draft, setDraft] = useState("");
+  const [draft] = useState(createComposerDraft);
+  const setDraft = draft.set;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -93,14 +118,14 @@ export default function App() {
   const store = useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef });
   const {
     bot, setBot, bots, setBots, rooms, setRooms, engine, desktopInfo, daemon,
-    threads, setThreads, activeThreadId, messages, setMessages, approvals, setApprovals,
+    threads, setThreads, activeThreadId, messages, setMessages, messageFeed, approvalFeed, setApprovals, threadsFeed, goalsFeed, routinesFeed,
     approvalGrants, setApprovalGrants, approvalAudits, setApprovalAudits,
     activeTurn, setActiveTurn, queuedTurns, setQueuedTurns, queueBlockedTurn, setQueueBlockedTurn,
-    turnsById, setTurnsById, routines, setRoutines, settings, goals, setGoals, memories, setMemories,
+    turnsById, setTurnsById, setRoutines, settings, goals, setGoals, memories, setMemories,
     savedPlans, setSavedPlans, questions, setQuestions, pinnedApps, setPinnedApps, userProfile, setUserProfile,
     teamChanges, setTeamChanges, browserSessions,
     traces, traceErrors, setTraceErrors, inboxSummary, pendingApprovalsAll, attentionTurns, deletedMemoryIds, setDeletedMemoryIds, autonomyVersion,
-    needsLogin, bootstrapLoading, bootstrapError, setBootstrapError, historyLoading, historyError,
+    needsLogin, bootstrapLoading, bootstrapError, setBootstrapError, history, historyLoading, historyError,
     activeThreadIdRef, composerEpochRef, pendingSendRef, queuedTurnsRef, turnsByIdRef,
     loadTrace, applySettings, loadBootstrap, selectThread, clearActiveThread,
   } = store;
@@ -164,7 +189,6 @@ export default function App() {
     turnMode,
     turbo,
     draft,
-    setDraft,
     composerAttachments: threadActions.composerAttachments,
     setComposerAttachments: threadActions.setComposerAttachments,
     messages,
@@ -567,7 +591,7 @@ export default function App() {
 
   return (
     <div className={`app-shell ${workspaceLayout.contextDocked ? "has-context" : ""}`} style={workspaceLayout.style}>
-      <BotRail
+      <RailPanel
         activeBotId={activeTurn?.botId ?? activeThread?.botId}
         activeBotMood={botMood(activeTurn?.status, Boolean(activeTurn && messages.some((item) => item.role === "assistant" && item.turnId === activeTurn.id && item.text.trim())))}
         bots={bots}
@@ -587,11 +611,11 @@ export default function App() {
         onResetPreferred={clearBotScope}
         onManageBots={() => setBotsOpen(true)}
       />
-      <Sidebar
+      <ThreadPanel
         botName={displayBotName}
         bots={bots}
         rooms={rooms}
-        threads={threads}
+        feed={threadsFeed}
         activeThreadId={activeThreadId}
         daemon={daemon}
         desktop={desktopInfo}
@@ -630,10 +654,11 @@ export default function App() {
         <PaneDivider side="left" {...workspaceLayout.left} onResize={(width) => workspaceLayout.resize("left", width)}
           onReset={() => workspaceLayout.reset("left")} />
       )}
-      <ChatView
+      <ChatPanel
+        history={history}
         thread={activeThread}
-        messages={messages}
-        approvals={approvals}
+        messageFeed={messageFeed}
+        approvalFeed={approvalFeed}
         bots={bots}
         roomMentions={roomMentions}
         room={activeRoom}
@@ -657,7 +682,6 @@ export default function App() {
         attaching={threadActions.attaching}
         onAttachFiles={(files) => void threadActions.attachFiles(files)}
         onRemoveAttachment={threadActions.removeAttachment}
-        onDraftChange={setDraft}
         onPrompt={fillPrompt}
         onSend={() => void turnActions.sendMessage()}
         onInterrupt={() => void turnActions.interrupt()}
@@ -937,7 +961,7 @@ export default function App() {
         />
       )}
 
-      <WorkspaceModals
+      <TaskPanels
         activeThreadId={activeThreadId}
         activeThreadIdRef={activeThreadIdRef}
         activeThread={activeThread}
@@ -951,9 +975,9 @@ export default function App() {
         bots={bots}
         rooms={rooms}
         threads={threads}
-        goals={goals}
+        goalsFeed={goalsFeed}
         memories={memories}
-        routines={routines}
+        routinesFeed={routinesFeed}
         savedPlans={savedPlans}
         deletedMemoryIds={deletedMemoryIds}
         approvalGrants={approvalGrants}

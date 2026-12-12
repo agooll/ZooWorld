@@ -36,6 +36,7 @@ export function isMultiAcpModelReference(modelId: unknown): boolean {
 export interface EngineCapabilityMatrix {
   receiveContext: boolean;
   receiveHandoff: boolean;
+  documentTools?: boolean;
   memorySearch: boolean;
   memoryPropose: boolean;
   delegate: boolean;
@@ -64,6 +65,7 @@ export const OPENCODE_DEFAULT_CAPABILITIES: EngineCapabilityMatrix = {
   goalSteps: true,
   readonlyExec: true,
   resumeSession: true,
+  documentTools: true,
   browserControl: true,
   runTests: true,
   midTurnSteer: false,
@@ -82,6 +84,7 @@ export const PI_DEFAULT_CAPABILITIES: EngineCapabilityMatrix = {
   goalSteps: true,
   readonlyExec: true,
   resumeSession: true,
+  documentTools: true,
   browserControl: true,
   runTests: true,
   midTurnSteer: true,
@@ -100,6 +103,7 @@ export const MULTI_ACP_DEFAULT_CAPABILITIES: EngineCapabilityMatrix = {
   goalSteps: false,
   readonlyExec: false,
   resumeSession: true,
+  documentTools: true,
   browserControl: true,
   runTests: false,
   midTurnSteer: false,
@@ -150,7 +154,7 @@ export function resolveEngineCapabilities(params: {
       {
         ...PI_DEFAULT_CAPABILITIES,
         ...(catalogModel?.supportsAttachments === true ? { attachments: true } : {}),
-        ...(catalogModel?.supportsTools === false ? { browserControl: false, readOriginal: false, runTests: false } : {}),
+        ...(catalogModel?.supportsTools === false ? { documentTools: false, browserControl: false, readOriginal: false, runTests: false } : {}),
       },
       catalogModel?.capabilities,
     );
@@ -163,14 +167,14 @@ export function resolveEngineCapabilities(params: {
     const base = {
       ...MULTI_ACP_DEFAULT_CAPABILITIES,
       ...(catalogModel?.supportsAttachments !== undefined ? { attachments: catalogModel.supportsAttachments } : {}),
-      ...(catalogModel?.supportsTools === false ? { browserControl: false, runTests: false } : {}),
+      ...(catalogModel?.supportsTools === false ? { documentTools: false, browserControl: false, runTests: false } : {}),
     };
     const merged = applyOverrides(base, matchedEngine?.capabilities, catalogModel?.capabilities);
     if (matchedEngine && (matchedEngine.enabled === false || matchedEngine.detected === false)) {
       return {
         ...merged,
         receiveHandoff: false,
-        browserControl: false,
+        documentTools: false, browserControl: false,
         runTests: false,
         readonlyExec: false,
         planMode: false,
@@ -190,7 +194,7 @@ export function resolveEngineCapabilities(params: {
           delegate: false,
           readHandoff: false,
           readOriginal: false,
-          browserControl: false,
+          documentTools: false, browserControl: false,
           runTests: false,
         }
       : {}),
@@ -237,6 +241,12 @@ const C_TOOL_POLICIES: readonly CToolPolicySpec[] = [
   { tool: "check_back", capKey: "memorySearch", permKey: "read_messages" },
   { tool: "wait_until", capKey: "memorySearch", permKey: "read_messages" },
   { tool: "todo_update", capKey: "memorySearch", permKey: "read_messages" },
+  { tool: "document_read", capKey: "documentTools", permKey: "read_messages" },
+  { tool: "document_create", capKey: "documentTools", permKey: "read_messages" },
+  { tool: "document_edit", capKey: "documentTools", permKey: "read_messages" },
+  { tool: "document_convert", capKey: "documentTools", permKey: "read_messages" },
+  { tool: "document_ocr", capKey: "documentTools", permKey: "read_messages" },
+  { tool: "document_export", capKey: "documentTools", permKey: "read_messages" },
   { tool: "schedule_routine", capKey: "memoryPropose", permKey: "connector" },
 ];
 
@@ -262,6 +272,7 @@ export function intersectTurnCapabilities(input: TurnCapabilityIntersectionInput
     effective: {
       receiveContext: engineCaps.receiveContext,
       receiveHandoff: engineCaps.receiveContext && engineCaps.receiveHandoff,
+      documentTools: allowedSet.has("document_read"),
       memorySearch: allowedSet.has("memory_search"),
       memoryPropose: allowedSet.has("memory_propose"),
       delegate: allowedSet.has("ask_bot"),
@@ -324,6 +335,12 @@ export function checkTurnCapabilityRequirements(params: {
       check_back: "memorySearch",
       wait_until: "memorySearch",
       todo_update: "memorySearch",
+      document_read: "documentTools",
+      document_create: "documentTools",
+      document_edit: "documentTools",
+      document_convert: "documentTools",
+      document_ocr: "documentTools",
+      document_export: "documentTools",
       schedule_routine: "memoryPropose",
     };
     for (const tool of requestedCTools) {

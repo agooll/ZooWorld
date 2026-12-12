@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import type { ComposerDraft } from "./composerDraft";
 import { api, ApiError, readableError } from "../shared/api";
 import {
   upsertGoal,
@@ -35,8 +36,7 @@ export interface TurnActionsOptions {
   engine: EngineInfo | null;
   turnMode: TurnMode;
   turbo: boolean;
-  draft: string;
-  setDraft: Dispatch<SetStateAction<string>>;
+  draft: ComposerDraft;
   composerAttachments: AttachmentInfo[];
   setComposerAttachments: Dispatch<SetStateAction<AttachmentInfo[]>>;
   messages: MessageInfo[];
@@ -62,6 +62,7 @@ export interface TurnActionsOptions {
 }
 
 export function useTurnActions(opts: TurnActionsOptions) {
+  const setDraft = opts.draft.set;
   const {
     activeThread,
     activeBot,
@@ -70,7 +71,6 @@ export function useTurnActions(opts: TurnActionsOptions) {
     turnMode,
     turbo,
     draft,
-    setDraft,
     composerAttachments,
     setComposerAttachments,
     messages,
@@ -154,7 +154,7 @@ export function useTurnActions(opts: TurnActionsOptions) {
     if (sending) return;
     await performSendToThread(sendDeps, {
       targetThreadId: activeThreadIdRef.current,
-      text: draft.trim(),
+      text: draft.get().trim(),
       attachments: composerAttachments,
       effectiveModel,
       engine,
@@ -236,7 +236,7 @@ export function useTurnActions(opts: TurnActionsOptions) {
       sendDeps,
       {
         targetThreadId: activeThreadIdRef.current,
-        text: draft.trim(),
+        text: draft.get().trim(),
         attachments: [...composerAttachments],
         effectiveModel,
         engine,
