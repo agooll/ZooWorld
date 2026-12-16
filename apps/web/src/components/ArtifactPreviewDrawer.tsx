@@ -425,12 +425,14 @@ export function ArtifactPreviewDrawer(props: {
   activeTurn: TurnInfo | null;
   historyLoading: boolean;
   historyError: string | null;
+  bots?: import("../shared/types").BotInfo[];
+  room?: import("../shared/types").RoomInfo;
   onClose: () => void;
 }) {
   const {
     activeTab, onTabChange, artifacts, selectedArtifactId, onSelectArtifact,
     initialDiffFile, browserSession, onBrowserAction, onBrowserInteract, browserEnabled, daemonOnline, browserScopeName, turnMode, browserConfig, onUpdateBrowserConfig, onConfigureBrowser, onSwitchExecuteMode, expanded, onToggleExpand, onOpenChangesModal, onPinApp,
-    thread, engine, messages, activeTurn, historyLoading, historyError, onClose,
+    thread, engine, messages, activeTurn, historyLoading, historyError, bots, room, onClose,
   } = props;
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -541,6 +543,8 @@ export function ArtifactPreviewDrawer(props: {
           activeTurn={activeTurn}
           historyLoading={historyLoading}
           historyError={historyError}
+          bots={bots}
+          room={room}
         />
       )}
     </aside>

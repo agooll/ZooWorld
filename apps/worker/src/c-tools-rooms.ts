@@ -1,11 +1,19 @@
-import { ROOM_TEMPLATES } from "../../../packages/protocol/src/index.ts";
-import type { BotInfo, DaemonToCloud, RoomInfo } from "../../../packages/protocol/src/index.ts";
+import { ROOM_TEMPLATES, isValidBotName } from "../../../packages/protocol/src/index.ts";
+import type { BotInfo, DaemonToCloud, RoomInfo, ModelOption } from "../../../packages/protocol/src/index.ts";
 import type { CToolBinding, CToolHostContext, ValidatedCToolContext } from "./c-tools-handler.ts";
 import { asNumber, asString } from "./do-utils.ts";
 
 const MAX_CREATED_ROOMS_PER_TURN = 4;
 const MAX_CREATED_BOTS_PER_TURN = 4;
 const MAX_ASK_MODEL_PER_TURN = 3;
+
+type RoomAction = "rename" | "set_announcement" | "add_members" | "remove_members" | "new_topic" | "set_coordinator" | "archive" | "restore" | "delete";
+const ROOM_ACTIONS = ["create","rename","set_announcement","add_members","remove_members","new_topic","set_coordinator","archive","restore","delete"];
+
+function hasManualApproval(ctx:CToolHostContext,claimed:ValidatedCToolContext):boolean {
+  const approval=ctx.approvalById(claimed.approvalId);
+  return Boolean(approval && approval.decision==="allow" && approval.auto!==true);
+}
 
 type RoomMutationOutcome =
   | { ok: true; data: Record<string, unknown>; receiptDetail?: Record<string, unknown>; targetId?: string }
@@ -55,6 +63,16 @@ function resolveRoomByRef(rooms: readonly RoomInfo[], rawRef: string): { room?: 
   return { error: `找不到群聊「${clean}」，请先调用 list_bots 核对现有群聊` };
 }
 
+function findExecutableModel(models:readonly ModelOption[],input:string){
+  const ready=models.filter(model=>model.executable!==false);
+  const exact=ready.find(model=>model.id===input);
+  if(exact)return {model:exact};
+  const lower=input.toLowerCase();
+  const matches=ready.filter(model=>model.id.toLowerCase()===lower||model.label.toLowerCase()===lower);
+  if(matches.length===1)return {model:matches[0]};
+  if(matches.length>1)return {code:"MODEL_AMBIGUOUS",error:"存在多个同名可用模型，请调用 list_bots 并传准确模型 ID。"};
+  return {code:"MODEL_NOT_FOUND",error:"找不到可用模型「"+input+"」，请调用 list_bots 核对模型 ID。"};
+}
 function activeMemberSummary(room: RoomInfo) {
   return room.members
     .filter((member) => !member.removedAt)
@@ -187,7 +205,7 @@ async function handleCreateRoomAction(
 async function handleExistingRoomAction(
   ctx: CToolHostContext,
   claimed: ValidatedCToolContext,
-  action: "rename" | "set_announcement" | "add_members" | "remove_members" | "new_topic",
+  action: RoomAction,
 ): Promise<RoomMutationOutcome> {
   const { thread, roomId, turnBotId, args } = claimed;
   const caller = ctx.botById(turnBotId);
@@ -213,6 +231,25 @@ async function handleExistingRoomAction(
     }
   }
 
+  if (action === "delete") {
+    if(thread.kind!=="direct"||!caller?.system)return {ok:false,code:"MAIN_DIRECT_ONLY",error:"删除群聊请在主助手直聊中执行，不能删除正在调用工具的群聊。"};
+    if(!hasManualApproval(ctx,claimed))return {ok:false,code:"MANUAL_APPROVAL_REQUIRED",error:"永久删除群聊及历史需人工逐次确认。"};
+    if(!ctx.deleteRoom)return {ok:false,code:"ROOM_UNAVAILABLE",error:"当前执行环境未接入删除群聊。"};
+    const out=await readRoomResponse(ctx.deleteRoom(targetRoom.id));
+    return out.ok?{...out,targetId:targetRoom.id,receiptDetail:{roomId:targetRoom.id,title:targetRoom.title}}:out;
+  }
+  if(action==="set_coordinator"){
+    const matched=resolveBotByRef(ctx.allBots(),typeof args.coordinator==="string"?args.coordinator:"");
+    if(!matched.bot)return {ok:false,code:"UNKNOWN_ROOM_MEMBER",error:matched.error!};
+    if(!ctx.changeRoomCoordinator)return {ok:false,code:"ROOM_UNAVAILABLE",error:"当前执行环境未接入更换协调者。"};
+    const out=await readRoomResponse(ctx.changeRoomCoordinator(targetRoom.id,{coordinatorBotId:matched.bot.id,expectedVersion:targetRoom.version}));
+    return out.ok?{...out,targetId:targetRoom.id,receiptDetail:{roomId:targetRoom.id,prevCoordinatorBotId:targetRoom.coordinatorBotId}}:out;
+  }
+  if(action==="archive"||action==="restore"){
+    if(!ctx.updateRoomSettings)return {ok:false,code:"ROOM_UNAVAILABLE",error:"当前执行环境未接入归档群聊。"};
+    const out=await readRoomResponse(ctx.updateRoomSettings(targetRoom.id,{archived:action==="archive",expectedVersion:targetRoom.version}));
+    return out.ok?{...out,targetId:targetRoom.id,receiptDetail:{roomId:targetRoom.id,prevArchived:Boolean(targetRoom.archivedAt)}}:out;
+  }
   if (action === "rename") {
     const name = typeof args.name === "string" ? args.name.trim() : "";
     if (!name || name.length > 100) return { ok: false, code: "INVALID_ROOM", error: "rename 需要 1–100 字的 name" };
@@ -257,14 +294,24 @@ async function handleExistingRoomAction(
     if (!botIds.includes(matched.bot.id)) botIds.push(matched.bot.id);
   }
   const existingActiveIds = new Set(targetRoom.members.filter((m) => !m.removedAt).map((m) => m.botId));
+  // Preflight the whole batch before the first mutation to avoid partial success.
+  if(action==="remove_members"&&botIds.includes(targetRoom.coordinatorBotId))return {ok:false,code:"COORDINATOR_REQUIRED",error:"先在主助手直聊用 manage_room(set_coordinator) 指定仍在群内的新协调者，再移出原协调者。"};
+  if(action==="add_members"&&existingActiveIds.size+botIds.filter(id=>!existingActiveIds.has(id)).length>20)return {ok:false,code:"ROOM_MEMBER_LIMIT",error:"群成员总数不能超过 20；本次没有修改任何成员。"};
+  const changedIds=botIds.filter(id=>action==="add_members"?!existingActiveIds.has(id):existingActiveIds.has(id));
   let lastData: Record<string, unknown> = { room: targetRoom };
-  for (const botId of botIds) {
+  const appliedIds:string[]=[];
+  for (const botId of changedIds) {
     const res = action === "add_members"
       ? ctx.addRoomMember?.(targetRoom.id, { botId })
       : ctx.removeRoomMember?.(targetRoom.id, botId);
     if (!res) return { ok: false, code: "ROOM_UNAVAILABLE", error: "当前环境不支持调整群成员" };
     const out = await readRoomResponse(res);
-    if (!out.ok) return out;
+    if (!out.ok) {
+      if(!appliedIds.length)return out;
+      const receipt=ctx.recordTeamChange?.({threadId:thread.id,turnId:claimed.turn.id,kind:"manage_room",action,targetId:targetRoom.id,summary:"群成员批量操作部分成功",detail:{roomId:targetRoom.id,[action==="add_members"?"addedBotIds":"removedBotIds"]:appliedIds}});
+      return {...out,error:out.error+"；已生效成员 ID："+appliedIds.join(",")+(receipt?"；可撤销回执："+receipt.id:"")};
+    }
+    appliedIds.push(botId);
     lastData = out.data;
   }
   const receiptDetail = action === "add_members"
@@ -287,9 +334,9 @@ export async function executeManageRoom(
     return;
   }
   const action = typeof args.action === "string" ? args.action : "";
-  if (!["create", "rename", "set_announcement", "add_members", "remove_members", "new_topic"].includes(action)) {
+  if (!ROOM_ACTIONS.includes(action)) {
     finishCall("failed", "INVALID_ACTION", undefined);
-    ctx.rejectToolCall(message, binding, "INVALID_ACTION", "action 必须是 create/rename/set_announcement/add_members/remove_members/new_topic 之一");
+    ctx.rejectToolCall(message, binding, "INVALID_ACTION", "action 必须是 create/rename/set_announcement/add_members/remove_members/new_topic/set_coordinator/archive/restore/delete 之一");
     return;
   }
 
@@ -298,7 +345,7 @@ export async function executeManageRoom(
     : await handleExistingRoomAction(
         ctx,
         claimed,
-        action as "rename" | "set_announcement" | "add_members" | "remove_members" | "new_topic",
+        action as RoomAction,
       );
 
   if (!outcome.ok) {
@@ -313,7 +360,7 @@ export async function executeManageRoom(
   const room = outcome.data.room as RoomInfo | undefined;
   const active = room ? activeMemberSummary(room) : [];
   const summary = !room
-    ? `群聊操作 ${action} 已完成`
+    ? action === "delete" ? `已永久删除群聊「${outcome.receiptDetail?.title ?? outcome.targetId}」` : `群聊操作 ${action} 已完成`
     : action === "create"
       ? `已创建群聊「${room.title}」（${active.length} 位成员）`
       : action === "set_announcement"
@@ -321,16 +368,16 @@ export async function executeManageRoom(
         : action === "new_topic"
           ? `已在群「${room.title}」开启新话题`
           : `已更新群聊「${room.title}」（${active.length} 位成员）`;
-  const receipt = room && ctx.recordTeamChange
+  const receipt = (room || outcome.targetId) && ctx.recordTeamChange
     ? ctx.recordTeamChange({
         threadId: claimed.thread.id,
         turnId: message.turnId,
         kind: "manage_room",
         action,
-        targetId: outcome.targetId ?? room.id,
+        targetId: outcome.targetId ?? room!.id,
         summary,
-        undoable: true,
-        detail: outcome.receiptDetail ?? { roomId: room.id },
+        undoable: action !== "delete",
+        detail: outcome.receiptDetail ?? { roomId: room!.id },
       })
     : undefined;
   const result = {
@@ -343,7 +390,8 @@ export async function executeManageRoom(
       members: active,
       announcement: room.settings?.announcement ?? "",
     } : {}),
-    ...(receipt ? { receiptId: receipt.id, undoable: true } : {}),
+    ...(receipt ? { receiptId: receipt.id, undoable: action !== "delete" } : {}),
+    ...(action==="delete"?{roomId:outcome.targetId,deleted:true}:{}),
     summary,
   };
   finishCall("completed", null, result);
@@ -387,26 +435,26 @@ export async function executeCreateBot(
   const name = typeof args.name === "string" ? args.name.trim() : "";
   const roleDescription = typeof args.roleDescription === "string" ? args.roleDescription.trim() : "";
   const instructions = typeof args.instructions === "string" ? args.instructions.trim() : "";
-  if (!name || name.length > 60 || !roleDescription || roleDescription.length > 240 || !instructions || instructions.length > 4000) {
+  if (!isValidBotName(name) || !roleDescription || roleDescription.length > 200 || !instructions || instructions.length > 4000) {
     finishCall("failed", "INVALID_BOT", undefined);
-    ctx.rejectToolCall(message, binding, "INVALID_BOT", "create_bot 需要有效的 name(1-60)、roleDescription(1-240) 与 instructions(1-4000)");
+    ctx.rejectToolCall(message, binding, "INVALID_BOT", "create_bot 需要有效的 name(1-40，不能含空格或@)、roleDescription(1-200) 与 instructions(1-4000)");
     return;
   }
+  const models = ctx.availableModels?.() ?? [];
+  const requestedModel = typeof args.model === "string" ? args.model.trim() : "";
+  const match = requestedModel ? findExecutableModel(models,requestedModel) : undefined;
+  if(match && !match.model){finishCall("failed",match.code!,undefined);ctx.rejectToolCall(message,binding,match.code!,match.error!);return;}
   const duplicate = ctx.allBots().find((b) => b.name.trim().toLowerCase() === name.toLowerCase());
   if (duplicate) {
+    if(match?.model && duplicate.model!==match.model.id){finishCall("failed","BOT_NAME_TAKEN",undefined);ctx.rejectToolCall(message,binding,"BOT_NAME_TAKEN","同名伙伴已经使用其他模型；请使用新名称或先修改该伙伴配置。");return;}
     const result = { botId: duplicate.id, name: duplicate.name, model: duplicate.model, reused: true, summary: `伙伴「${duplicate.name}」已存在，直接复用 (${duplicate.id})` };
     finishCall("completed", null, result);
     ctx.replyToolCall(message.requestId, binding, { ok: true, result }, message.turnId);
     return;
   }
-  const models = ctx.availableModels?.() ?? [];
-  const requestedModel = typeof args.model === "string" ? args.model.trim() : "";
-  const matchedModel = requestedModel
-    ? models.find((m) => m.id === requestedModel || m.label.toLowerCase() === requestedModel.toLowerCase())
-    : undefined;
   const fallbackModel = models.find((m) => m.executable !== false)?.id ?? ctx.engine().defaultModel;
-  const chosenModel = matchedModel?.id ?? fallbackModel;
-  const avatar = typeof args.avatar === "string" && args.avatar.trim() ? args.avatar.trim().slice(0, 160) : "🤖";
+  const chosenModel = match?.model?.id ?? fallbackModel;
+  const avatar = typeof args.avatar === "string" && args.avatar.trim() ? args.avatar.trim().slice(0, 128) : "🤖";
 
   const out = await readRoomResponse(ctx.createBot({
     name,
@@ -481,17 +529,9 @@ export async function executeAskModel(
     ctx.rejectToolCall(message, binding, "INVALID_ARGS", "ask_model 需要有效的 model 与 question(1-4000)");
     return;
   }
-  const executableModels = (ctx.availableModels?.() ?? []).filter((m) => m.executable !== false);
-  const lower = rawModel.toLowerCase();
-  const chosen = executableModels.find((m) => m.id === rawModel)
-    ?? executableModels.find((m) => m.id.toLowerCase() === lower || m.label.toLowerCase() === lower)
-    ?? executableModels.find((m) => m.id.toLowerCase().includes(lower) || m.label.toLowerCase().includes(lower));
-  if (!chosen) {
-    const sample = executableModels.slice(0, 6).map((m) => `${m.label}(${m.id})`).join("、");
-    finishCall("failed", "MODEL_NOT_FOUND", undefined);
-    ctx.replyToolCall(message.requestId, binding, { ok: false, code: "MODEL_NOT_FOUND", error: `未找到可用模型「${rawModel}」。可选模型：${sample || "无"}` }, message.turnId);
-    return;
-  }
+  const match=findExecutableModel(ctx.availableModels?.()??[],rawModel);
+  const chosen=match.model;
+  if(!chosen){finishCall("failed",match.code!,undefined);ctx.replyToolCall(message.requestId,binding,{ok:false,code:match.code!,error:match.error!},message.turnId);return;}
   if (!ctx.createThread || !ctx.startTurn) {
     finishCall("failed", "THREAD_UNAVAILABLE", undefined);
     ctx.rejectToolCall(message, binding, "THREAD_UNAVAILABLE", "当前环境不支持发起跨模型复核");
@@ -546,4 +586,24 @@ export async function executeAskModel(
     tool: "ask_model", approvalId, model: chosen.id, childThreadId: childThread.id, durationMs: Date.now() - startedAt,
   });
   ctx.replyToolCall(message.requestId, binding, { ok: true, result }, message.turnId);
+}
+
+export async function executeDeleteBot(ctx:CToolHostContext,message:Extract<DaemonToCloud,{type:"tool.call"}>,binding:CToolBinding,claimed:ValidatedCToolContext):Promise<void>{
+  const {args,approvalId,finishCall,thread,turnBotId}=claimed;
+  const fail=(code:string,error:string)=>{finishCall("failed",code,undefined);ctx.replyToolCall(message.requestId,binding,{ok:false,code,error},message.turnId);};
+  if(thread.kind!=="direct"||!ctx.botById(turnBotId)?.system)return fail("MAIN_DIRECT_ONLY","请在主助手直聊中删除伙伴。");
+  if(Object.keys(args).length!==1||typeof args.target!=="string"||args.target.length>128)return fail("INVALID_ARGS","delete_bot 只接受一个明确的 target（伙伴 ID 或名称）。");
+  if(!hasManualApproval(ctx,claimed))return fail("MANUAL_APPROVAL_REQUIRED","永久删除伙伴必须逐次人工确认。");
+  const {bot,error}=resolveBotByRef(ctx.allBots(),args.target);
+  if(!bot)return fail("BOT_NOT_FOUND",error!);
+  if(bot.system)return fail("BOT_SYSTEM_PROTECTED","默认系统伙伴不能删除。");
+  if(!ctx.deleteBot)return fail("BOT_UNAVAILABLE","当前执行环境未接入删除伙伴。");
+  const out=await readRoomResponse(ctx.deleteBot(bot.id));
+  if(!out.ok)return fail(out.code,out.error);
+  const summary="已永久删除伙伴「"+bot.name+"」";
+  const receipt=ctx.recordTeamChange?.({threadId:thread.id,turnId:message.turnId,kind:"delete_bot",action:"delete",targetId:bot.id,summary,undoable:false,detail:{botId:bot.id}});
+  const result={botId:bot.id,deleted:true,summary,undoable:false,...(receipt?{receiptId:receipt.id}:{})};
+  finishCall("completed",null,result);
+  ctx.recordTrace(message.turnId,"ctool:"+message.requestId+":delete_bot","tool",{approvalId,tool:"delete_bot",botId:bot.id});
+  ctx.replyToolCall(message.requestId,binding,{ok:true,result},message.turnId);
 }

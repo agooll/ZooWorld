@@ -1,7 +1,8 @@
-import { isDocumentTool } from "../../../packages/protocol/src/index.ts";
+import { PI_SUPPORTED_C_TOOLS, isPiSupportedCTool } from "../../../packages/protocol/src/index.ts";
 import { realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { TurnExecutionMode } from "../../../packages/protocol/src/index.ts";
+import { ASTER_FAST_ALL_TOOLS, ASTER_FAST_READONLY_TOOLS } from "./fast-workspace.ts";
 import { classifyReadOnlyShellCommand } from "./readonly-shell.ts";
 import { inspectWorkspaceScript } from "./script-guard.ts";
 import { inspectPermissionPath } from "./workspaces.ts";
@@ -17,32 +18,37 @@ export default function asterGuard(pi) {
     if (!ctx?.hasUI) {
       return { block: true, reason: "Zoo World 审批通道不可用，已阻止工具执行" };
     }
-    const summary = {};
-    const isAsterMcp = toolName.startsWith("mcp__aster__") || toolName.startsWith("mcp__aster_browser__")
-      || toolName === "memory_search" || toolName === "memory_propose" || toolName === "list_bots" || toolName === "manage_room" || toolName === "create_bot" || toolName === "ask_model" || toolName === "ask_user" || toolName === "browser_control"
-      || toolName === "check_back" || toolName === "wait_until" || toolName === "schedule_routine" || isDocumentTool(toolName) || toolName === "todo_update";
+    // This extension runs in a separate Pi process; embed the shared names.
+    // First-party tool approvals must hash exactly the arguments the gateway receives.
+    const summary = Object.create(null);
+    const localTools = ${JSON.stringify(PI_SUPPORTED_C_TOOLS)};
+    const normalizedTool = toolName.startsWith("mcp__aster__") ? toolName.slice("mcp__aster__".length) : toolName;
+    const isAsterMcp = localTools.includes(normalizedTool) || toolName.startsWith("mcp__aster_browser__");
+    const fastTools = ${JSON.stringify([...ASTER_FAST_ALL_TOOLS])};
+    const normalizedFast = toolName.startsWith("mcp__aster_fast__") ? toolName.slice("mcp__aster_fast__".length) : toolName;
+    const isAsterFast = toolName.startsWith("mcp__aster_fast__") || fastTools.includes(normalizedFast);
     if (isAsterMcp) {
-      for (const [k, v] of Object.entries(input)) {
-        if (typeof v === "string") summary[k] = v.slice(0, 4100);
-        else if (typeof v === "number" && Number.isFinite(v)) summary[k] = v;
-        else if (typeof v === "boolean") summary[k] = v;
-        else if (Array.isArray(v)) summary[k] = v.slice(0, 20).map((item) => {
-          if (typeof item === "string") return item.slice(0, 120);
-          if (item && typeof item === "object" && typeof item.label === "string") {
-            return {
-              label: item.label.slice(0, 120),
-              ...(typeof item.description === "string" ? { description: item.description.slice(0, 160) } : {}),
-              ...(item.recommended === true ? { recommended: true } : {}),
-            };
-          }
-          return null;
-        }).filter((item) => item !== null);
+      Object.assign(summary, input);
+    } else if (isAsterFast) {
+      if (typeof input.cwd === "string") summary.cwd = input.cwd;
+      if (Array.isArray(input.commands)) {
+        summary.commands = input.commands.slice(0, 8).map((c) => (
+          c && typeof c === "object"
+            ? {
+                ...(typeof c.name === "string" ? { name: c.name.slice(0, 80) } : {}),
+                ...(typeof c.command === "string" ? { command: c.command.slice(0, 800) } : {}),
+                ...(typeof c.cwd === "string" ? { cwd: c.cwd.slice(0, 400) } : {}),
+              }
+            : {}
+        ));
       }
+      if (Array.isArray(input.queries)) summary.queryCount = input.queries.length;
+      if (Array.isArray(input.paths)) summary.pathCount = input.paths.length;
     } else {
       for (const key of ["path", "command", "pattern", "cwd", "url", "action", "selector", "maxChars", "query", "content", "oldString", "newString"]) {
         if (typeof input[key] !== "string") continue;
         const wide = key === "command" || key === "path" || key === "cwd" || key === "url";
-        summary[key] = input[key].slice(0, wide ? 2000 : 400);
+        summary[key] = wide ? input[key] : input[key].slice(0, 400);
       }
       if (typeof input.content === "string") summary.contentLength = input.content.length;
     }
@@ -65,7 +71,7 @@ const PI_MCP_RESOURCE_TOOLS = new Set(["list_mcp_resources", "list_mcp_resource_
 
 /** 判定是否为 Pi 内置 MCP 扩展暴露的外部插件工具（mcp__<server>__<tool> 或资源工具）。 */
 export function isPiExternalMcpTool(toolName: string): boolean {
-  return toolName.startsWith("mcp__") || PI_MCP_RESOURCE_TOOLS.has(toolName);
+  return toolName.startsWith("mcp__") || PI_MCP_RESOURCE_TOOLS.has(toolName) || isPiSupportedCTool(toolName);
 }
 
 /** 把工具参数里的路径解析到授权目录内；越界或链接逃逸都返回失败原因。 */
@@ -183,6 +189,36 @@ function buildPiAskOrDenyDecision(
   };
 }
 
+function evaluateAsterFastPolicy(params: {
+  readonly?: boolean;
+  workspace: string;
+  toolName: string;
+  input: Record<string, unknown>;
+}): PiToolPolicyDecision | undefined {
+  const isPrefixed = params.toolName.startsWith("mcp__aster_fast__");
+  const sub = isPrefixed ? params.toolName.slice("mcp__aster_fast__".length) : params.toolName;
+  if (!isPrefixed && !ASTER_FAST_ALL_TOOLS.has(sub)) return undefined;
+  const cwdCheck = typeof params.input.cwd === "string" && params.input.cwd.trim()
+    ? normalizePathWithin(params.workspace, params.input.cwd)
+    : { ok: true as const, path: params.workspace };
+  if (!cwdCheck.ok) return { action: "deny", reason: cwdCheck.reason };
+  if (ASTER_FAST_READONLY_TOOLS.has(sub)) return { action: "allow" };
+  if (sub === "run_checks") {
+    if (params.readonly) return { action: "deny", reason: "只读执行模式禁止调用 run_checks 并发命令工具" };
+    const cmds = Array.isArray(params.input.commands) ? params.input.commands : [];
+    if (cmds.length === 0) return { action: "ask", readOnly: false, isShell: true, shellReason: "缺少待执行命令列表" };
+    const reasons: string[] = [];
+    for (const item of cmds) {
+      const rec = item && typeof item === "object" ? item as Record<string, unknown> : {};
+      const decision = evaluatePiShellPolicy(params.workspace, { command: rec.command, cwd: rec.cwd ?? params.input.cwd });
+      if (!decision.allow) reasons.push(decision.reason);
+    }
+    if (reasons.length === 0) return { action: "allow" };
+    return { action: "ask", readOnly: false, isShell: true, shellReason: reasons[0] };
+  }
+  return { action: "deny", reason: `未知的内置高速工具：${sub}` };
+}
+
 /** 纯函数策略判定：负责 Pi 工具调用的 plan/ask 全禁、readonly 只读放行与越界写拦截。 */
 export function evaluatePiToolPolicy(params: {
   mode?: TurnExecutionMode;
@@ -194,6 +230,8 @@ export function evaluatePiToolPolicy(params: {
   if (params.mode === "plan" || params.mode === "ask") {
     return { action: "deny", reason: "规划/提问只读轮次不允许调用工具" };
   }
+  const fastDecision = evaluateAsterFastPolicy(params);
+  if (fastDecision) return fastDecision;
   const { toolName, input, workspace } = params;
   if (isPiExternalMcpTool(toolName)) {
     return params.readonly

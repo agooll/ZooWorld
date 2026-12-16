@@ -51,6 +51,8 @@ export interface WorkspaceModalsProps {
   bots: BotInfo[];
   rooms: RoomInfo[];
   threads: ThreadInfo[];
+  pinnedBotIds?: string[] | null;
+  onToggleRailPin?: (botId: string) => void;
   goals: GoalInfo[];
   memories: MemoryInfo[];
   routines: RoutineInfo[];
@@ -361,10 +363,13 @@ function WorkspaceSystemDialogs(props: WorkspaceModalsProps) {
       {botsOpen && (
         <BotPanel
           bots={bots}
+          rooms={props.rooms}
           engine={engine}
           initialBotId={focusedBotId}
           globalPermissions={settings.globalPermissions}
           threads={threads}
+          pinnedBotIds={props.pinnedBotIds}
+          onToggleRailPin={props.onToggleRailPin}
           onSelectThread={(threadId) => {
             setBotsOpen(false);
             setFocusedBotId(null);

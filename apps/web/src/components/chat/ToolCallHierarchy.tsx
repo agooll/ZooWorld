@@ -11,7 +11,7 @@ const toolStatusLabels: Record<ToolStatus, string> = {
 
 const toolKindLabels: Record<string, string> = {
   memory_search: "只读",
-  memory_propose: "待确认",
+  memory_propose: "记忆保存",
 };
 
 export function approvalResultLabel(approval: ApprovalInfo): string {

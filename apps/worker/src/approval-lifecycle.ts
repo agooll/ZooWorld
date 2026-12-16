@@ -1,4 +1,4 @@
-import { isDocumentTool } from "../../../packages/protocol/src/index.ts";
+import { isValidCToolName } from "../../../packages/protocol/src/index.ts";
 import type {
   ApprovalGrantInfo,
   ApprovalGrantScope,
@@ -240,18 +240,7 @@ export function answerApproval(
   const approval = approvalById(host, approvalId);
   if (!approval) return approvalError(404, "APPROVAL_NOT_FOUND", "审批不存在");
   // C1/C2：记忆工具与异步提问没有长期授权；旧 UI 的 always/授权范围一律降级为本次 allow_once。
-  const isCTool = isDocumentTool(approval.tool) || approval.tool === "memory_search"
-    || approval.tool === "memory_propose"
-    || approval.tool === "ask_bot"
-    || approval.tool === "list_bots"
-    || approval.tool === "manage_room"
-    || approval.tool === "create_bot"
-    || approval.tool === "ask_model"
-    || approval.tool === "ask_user"
-    || approval.tool === "check_back"
-    || approval.tool === "wait_until"
-    || approval.tool === "schedule_routine"
-    || approval.tool === "todo_update";
+  const isCTool = isValidCToolName(approval.tool);
   if (isCTool) {
     if (decision === "always") decision = "allow";
     grantScope = undefined;

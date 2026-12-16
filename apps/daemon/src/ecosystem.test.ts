@@ -74,6 +74,29 @@ description: Audit TypeScript modules safely
   assert.equal(result.skills[0]?.name, "code-audit");
 });
 
+test("只读扫描 ~/.gemini/config/skills、~/.config/opencode/skills 与工作区 .agents/.claude 技能目录", () => {
+  const home = makeTempDir("aster-eco-ext-home-");
+  const workspace = makeTempDir("aster-eco-ext-ws-");
+
+  mkdirSync(join(home, ".gemini", "config", "skills", "archify"), { recursive: true });
+  writeFileSync(join(home, ".gemini", "config", "skills", "archify", "SKILL.md"), "---\nname: archify\ndescription: Diagram skill\n---\nDraw clean diagrams.\n", "utf8");
+
+  mkdirSync(join(home, ".config", "opencode", "skills", "fast-ops"), { recursive: true });
+  writeFileSync(join(home, ".config", "opencode", "skills", "fast-ops", "SKILL.md"), "---\nname: fast-ops\ndescription: OpenCode fast ops\n---\nBatch searches.\n", "utf8");
+
+  mkdirSync(join(workspace, ".agents", "skills", "repo-review"), { recursive: true });
+  writeFileSync(join(workspace, ".agents", "skills", "repo-review", "SKILL.md"), "---\nname: repo-review\ndescription: Repo checklist\n---\nCheck tests.\n", "utf8");
+
+  mkdirSync(join(workspace, ".claude", "skills", "ws-claude"), { recursive: true });
+  writeFileSync(join(workspace, ".claude", "skills", "ws-claude", "SKILL.md"), "---\nname: ws-claude\ndescription: Workspace Claude skill\n---\nFollow conventions.\n", "utf8");
+
+  const result = discoverLocalEcosystem({ homeDir: home, workspaceDir: workspace });
+  assert.deepEqual(
+    result.skills.map((s) => s.name).sort(),
+    ["archify", "fast-ops", "repo-review", "ws-claude"],
+  );
+});
+
 test("只读扫描并读取本机 Cursor state.vscdb 历史对话", () => {
   const fakeAppData = makeTempDir("aster-cursor-appdata-");
   const wsDir = join(fakeAppData, "Cursor", "User", "workspaceStorage", "ws-hash-1");

@@ -1,5 +1,5 @@
-import { Archive, ArchiveRestore, ArrowLeft, Bot, ChevronDown, ChevronRight, Download, FileText, LoaderCircle, MessageSquare, Monitor, Pencil, Plus, ShieldCheck, Sparkles, Trash2, Upload, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Archive, ArchiveRestore, ArrowLeft, Bot, ChevronDown, ChevronRight, Download, FileText, LoaderCircle, MessageSquare, Monitor, Pencil, Pin, PinOff, Plus, Search, ShieldCheck, Sparkles, Trash2, Upload, Users, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_GLOBAL_PERMISSIONS,
   isUnassignedOrLegacyAvatar,
@@ -10,6 +10,7 @@ import {
 import { api, readableError } from "../shared/api";
 import { confirmAction } from "../shared/confirmDialog";
 import { useOverlayLayer } from "../hooks/useOverlayLayer";
+import { selectRailBots } from "../hooks/usePinnedRailBots";
 import type {
   ApprovalGrantInfo,
   BotInfo,
@@ -47,10 +48,13 @@ interface BotDraft {
  */
 export function BotPanel({
   bots,
+  rooms = [],
   engine,
   initialBotId,
   globalPermissions,
   threads = [],
+  pinnedBotIds = null,
+  onToggleRailPin,
   onSelectThread,
   onCreateAndChat,
   onOpenAudit,
@@ -63,10 +67,13 @@ export function BotPanel({
   onClose,
 }: {
   bots: BotInfo[];
+  rooms?: RoomInfo[];
   engine: EngineInfo;
   initialBotId?: string | null;
   globalPermissions?: GlobalPermissionConfig;
   threads?: ThreadInfo[];
+  pinnedBotIds?: string[] | null;
+  onToggleRailPin?: (botId: string) => void;
   onSelectThread?: (threadId: string) => void;
   onCreateAndChat?: (botId: string) => void;
   onOpenAudit?: () => void;
@@ -88,7 +95,8 @@ export function BotPanel({
   const [bundleImportSeed, setBundleImportSeed] = useState("");
   const [choosingRole, setChoosingRole] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
+  const [filterMode, setFilterMode] = useState<"all" | "pinned" | "room" | "unready" | "archived">("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedPresetName, setSelectedPresetName] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<BotContextMenuAnchor | null>(null);
   const [draft, setDraft] = useState<BotDraft>(() => ({
@@ -118,7 +126,36 @@ export function BotPanel({
   const hasCatalog = engine.models.length > 0;
   const activeBots = bots.filter((bot) => !bot.archivedAt);
   const archivedBots = bots.filter((bot) => Boolean(bot.archivedAt));
-  const visibleBots = showArchived ? archivedBots : activeBots;
+  const railPinnedSet = useMemo(
+    () => selectRailBots({ bots, threads, activeThreadId: null, pinnedIds: pinnedBotIds }).pinnedSet,
+    [bots, threads, pinnedBotIds],
+  );
+  const roomCountByBot = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const room of rooms) {
+      for (const member of room.members) {
+        if (!member.removedAt) counts.set(member.botId, (counts.get(member.botId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [rooms]);
+  const isBotModelUnready = (bot: BotInfo) => {
+    const meta = engine.models.find((model) => model.id === bot.model);
+    return (hasCatalog && !meta) || meta?.executable === false;
+  };
+  const pinnedActiveCount = activeBots.filter((bot) => railPinnedSet.has(bot.id)).length;
+  const roomActiveCount = activeBots.filter((bot) => (roomCountByBot.get(bot.id) ?? 0) > 0).length;
+  const unreadyActiveCount = activeBots.filter(isBotModelUnready).length;
+  const effectiveFilter = filterMode === "archived" && archivedBots.length === 0 ? "all" : filterMode;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleBots = (effectiveFilter === "archived" ? archivedBots : activeBots).filter((bot) => {
+    if (effectiveFilter === "pinned" && !railPinnedSet.has(bot.id)) return false;
+    if (effectiveFilter === "room" && (roomCountByBot.get(bot.id) ?? 0) === 0) return false;
+    if (effectiveFilter === "unready" && !isBotModelUnready(bot)) return false;
+    if (!normalizedQuery) return true;
+    const haystack = `${bot.name} ${bot.roleDescription ?? ""} ${bot.model ?? ""} ${displayModelLabel(bot.model, engine.models)}`.toLowerCase();
+    return haystack.includes(normalizedQuery);
+  });
   const botsWithoutBrowser = activeBots.filter((bot) => !botBrowserEnabled(bot, globalPermissions));
   const draftModelMeta = draft.model ? engine.models.find((model) => model.id === draft.model) : undefined;
   const draftModelInCatalog = Boolean(draftModelMeta);
@@ -468,17 +505,6 @@ export function BotPanel({
                 <Monitor size={13} /> 全员浏览器已通
               </span>
             )}
-            {archivedBots.length > 0 && (
-              <button
-                type="button"
-                className={`bot-secondary-button ${showArchived ? "is-active" : ""}`}
-                onClick={() => setShowArchived((v) => !v)}
-                disabled={busy}
-                title="切换查看已软归档的伙伴（可随时恢复）"
-              >
-                <Archive size={14} /> {showArchived ? `返回活跃 (${activeBots.length})` : `已归档 (${archivedBots.length})`}
-              </button>
-            )}
             <button type="button" className="bot-secondary-button" onClick={() => { setBundleImportSeed(""); setBundleImportOpen(true); }} disabled={busy} title="导入单机器人或团队 .md 配置包">
               <Upload size={14} /> 导入 .md
             </button>
@@ -505,12 +531,82 @@ export function BotPanel({
 
         {error && !drawerOpen && <div className="bot-error" role="alert">{error}</div>}
 
+        <div className="bot-panel-toolbar" role="search" aria-label="筛选机器人">
+          <label className="bot-panel-search">
+            <Search size={14} />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="搜索伙伴名字、职责或模型…"
+              aria-label="搜索机器人"
+            />
+            {searchQuery && (
+              <button type="button" aria-label="清除搜索" onClick={() => setSearchQuery("")}>
+                <X size={13} />
+              </button>
+            )}
+          </label>
+          <div className="bot-panel-filters" role="group" aria-label="按状态筛选机器人">
+            <button
+              type="button"
+              className={`bot-filter-chip ${effectiveFilter === "all" ? "is-active" : ""}`}
+              aria-pressed={effectiveFilter === "all"}
+              onClick={() => setFilterMode("all")}
+            >
+              全部 ({activeBots.length})
+            </button>
+            {onToggleRailPin && (
+              <button
+                type="button"
+                className={`bot-filter-chip ${effectiveFilter === "pinned" ? "is-active" : ""}`}
+                aria-pressed={effectiveFilter === "pinned"}
+                onClick={() => setFilterMode("pinned")}
+              >
+                <Pin size={11} /> 侧栏固定 ({pinnedActiveCount})
+              </button>
+            )}
+            {roomActiveCount > 0 && (
+              <button
+                type="button"
+                className={`bot-filter-chip ${effectiveFilter === "room" ? "is-active" : ""}`}
+                aria-pressed={effectiveFilter === "room"}
+                onClick={() => setFilterMode("room")}
+              >
+                <Users size={11} /> 群聊成员 ({roomActiveCount})
+              </button>
+            )}
+            {unreadyActiveCount > 0 && (
+              <button
+                type="button"
+                className={`bot-filter-chip ${effectiveFilter === "unready" ? "is-active" : ""}`}
+                aria-pressed={effectiveFilter === "unready"}
+                onClick={() => setFilterMode("unready")}
+              >
+                未就绪 ({unreadyActiveCount})
+              </button>
+            )}
+            {archivedBots.length > 0 && (
+              <button
+                type="button"
+                className={`bot-filter-chip ${effectiveFilter === "archived" ? "is-active" : ""}`}
+                aria-pressed={effectiveFilter === "archived"}
+                onClick={() => setFilterMode("archived")}
+              >
+                <Archive size={11} /> 已归档 ({archivedBots.length})
+              </button>
+            )}
+          </div>
+        </div>
+
         <div className="bot-gallery" aria-label="机器人列表">
           {visibleBots.map((bot) => {
             const botModelMeta = engine.models.find((model) => model.id === bot.model);
             const botModelMissing = hasCatalog && !botModelMeta;
             const botModelUnready = botModelMissing || botModelMeta?.executable === false;
             const browserOn = botBrowserEnabled(bot, globalPermissions);
+            const isPinnedOnRail = !bot.archivedAt && railPinnedSet.has(bot.id);
+            const roomCount = roomCountByBot.get(bot.id) ?? 0;
             return (
               <article
                 key={bot.id}
@@ -541,6 +637,11 @@ export function BotPanel({
                     >
                       <Monitor size={10} /> {browserOn ? "浏览器已开" : "浏览器关闭"}
                     </span>
+                    {roomCount > 0 && (
+                      <span className="bot-room-chip" title={`已加入 ${roomCount} 个群聊房间`}>
+                        <Users size={10} /> 群聊 {roomCount}
+                      </span>
+                    )}
                     {botModelUnready && (
                       <span
                         className="model-tag model-tag-unready"
@@ -551,6 +652,19 @@ export function BotPanel({
                     )}
                   </div>
                   <div className="bot-tile-actions">
+                    {onToggleRailPin && !bot.archivedAt && (
+                      <button
+                        type="button"
+                        className={`icon-button bot-pin-btn ${isPinnedOnRail ? "is-pinned" : ""}`}
+                        onClick={() => onToggleRailPin(bot.id)}
+                        disabled={Boolean(bot.system) || busy}
+                        aria-pressed={isPinnedOnRail}
+                        aria-label={bot.system ? `${bot.name} 始终固定在左侧栏` : isPinnedOnRail ? `将 ${bot.name} 从左侧栏移出` : `将 ${bot.name} 固定到左侧栏`}
+                        title={bot.system ? "默认主控始终固定在左侧栏" : isPinnedOnRail ? "已固定在左侧栏，点击移出（不影响群聊与搜索）" : "固定到左侧栏快捷区"}
+                      >
+                        {isPinnedOnRail ? <Pin size={14} /> : <PinOff size={14} />}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="icon-button"
@@ -598,11 +712,26 @@ export function BotPanel({
               </article>
             );
           })}
-          <button type="button" className="bot-tile bot-tile-add" onClick={startCreate} disabled={busy}>
-            <Plus size={20} />
-            <span>新建机器人</span>
-
-          </button>
+          {visibleBots.length === 0 && (searchQuery || effectiveFilter !== "all") ? (
+            <div className="bot-gallery-empty">
+              <p>当前筛选条件下没有匹配的伙伴。</p>
+              <button
+                type="button"
+                className="bot-secondary-button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setFilterMode("all");
+                }}
+              >
+                清除筛选
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="bot-tile bot-tile-add" onClick={startCreate} disabled={busy}>
+              <Plus size={20} />
+              <span>新建机器人</span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -945,6 +1074,8 @@ export function BotPanel({
           onClose();
           onCreateAndChat(target.id);
         } : undefined}
+        pinnedOnRail={contextMenu ? railPinnedSet.has(contextMenu.bot.id) : false}
+        onToggleRailPin={onToggleRailPin ? (target) => onToggleRailPin(target.id) : undefined}
         onEditBot={(target) => startEdit(target)}
         onSetupBot={onOpenSetupWizard ? (target) => {
           onOpenSetupWizard({ botId: target.id });

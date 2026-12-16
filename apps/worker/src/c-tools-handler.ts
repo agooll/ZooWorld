@@ -1,4 +1,4 @@
-import { isDocumentTool } from "../../../packages/protocol/src/index.ts";
+import { memoryOrigin, memoryScopeIdentity, isExplicitUserSharedStatement } from "./memory-scope.ts";
 import { isDirectModelReference, isValidCToolName, probeSha256Hex as sha256Hex, stableStringify } from "../../../packages/protocol/src/index.ts";
 import type {
   ApprovalInfo,
@@ -15,8 +15,10 @@ import type {
   ThreadInfo,
   TurnInfo,
 } from "../../../packages/protocol/src/index.ts";
-import { executeCreateBot, executeAskModel, executeListBots, executeManageRoom } from "./c-tools-rooms.ts";
+import { executeCreateBot, executeDeleteBot, executeAskModel, executeListBots, executeManageRoom } from "./c-tools-rooms.ts";
 import { executeCheckBack, executeScheduleRoutine, executeTodoUpdate, executeWaitUntil } from "./c-tools-autonomy.ts";
+import { executeManageSkill } from "./c-tools-skills.ts";
+import { redactText } from "./trace.ts";
 import { asNumber, asString, type Row } from "./do-utils.ts";
 import { readHandoffMessageSegment } from "./handoff-store.ts";
 import { searchVisibleMemoriesForThread, syncMemorySearchIndex } from "./memory-index.ts";
@@ -45,19 +47,26 @@ export interface CToolHostContext {
   allBots(): BotInfo[];
   rooms?: () => RoomInfo[];
   room?: (roomId: string) => RoomInfo | undefined;
+  createRoutine?: (body:unknown)=>Promise<Response>;
+  runRoutineNow?: (id:string)=>Promise<unknown>;
+  syncFolderWatchers?:()=>void;
   createRoom?: (body: unknown) => Response;
   updateRoomSettings?: (roomId: string, body: unknown) => Response;
   createRoomTopic?: (roomId: string, body: unknown) => Response;
   addRoomMember?: (roomId: string, body: unknown) => Response;
   removeRoomMember?: (roomId: string, botId: string) => Response;
   createBot?: (body: unknown) => Response;
+  updateBot?: (botId: string, body: unknown) => Response;
+  deleteBot?: (botId: string) => Response;
+  deleteRoom?: (roomId: string) => Response;
+  changeRoomCoordinator?: (roomId:string,body:unknown)=>Response;
   createThread?: (botId?: string, options?: { title?: string; kind?: "direct" | "room" | "lane"; parentThreadId?: string; cwd?: string; model?: string }) => ThreadInfo | undefined;
   startTurn?: (threadId: string, text: string, options?: { mode?: "execute" | "plan" | "learn"; readonly?: boolean; cwd?: string; newSession?: boolean }) => Response;
   availableModels?: () => ModelOption[];
   recordTeamChange?: (input: {
     threadId: string;
     turnId?: string;
-    kind: "create_bot" | "manage_room";
+    kind: "create_bot" | "delete_bot" | "manage_room";
     action: string;
     targetId: string;
     summary: string;
@@ -124,7 +133,7 @@ function replayExistingCall(
     }, message.turnId);
     return;
   }
-  if ((message.tool === "memory_propose" || message.tool === "ask_bot" || message.tool === "manage_room" || message.tool === "check_back" || message.tool === "wait_until" || message.tool === "schedule_routine" || message.tool === "todo_update") && existingCall.response_json) {
+  if ((message.tool === "memory_propose" || message.tool === "ask_bot" || message.tool === "manage_room" || message.tool === "delete_bot" || message.tool === "create_bot" || message.tool === "check_back" || message.tool === "wait_until" || message.tool === "schedule_routine" || message.tool === "todo_update" || message.tool === "manage_skill") && existingCall.response_json) {
     let stored: unknown = null;
     try { stored = JSON.parse(asString(existingCall.response_json)); } catch { stored = null; }
     ctx.replyToolCall(message.requestId, binding, stored && typeof stored === "object"
@@ -548,24 +557,16 @@ function executeMemoryPropose(
     ctx.rejectToolCall(message, binding, "UNKNOWN_ARGUMENT", "memory_propose 不接受额外参数");
     return;
   }
-  const scopeRaw = args.scope === undefined ? (thread.kind === "room" ? "room" : "thread") : args.scope;
-  if (thread.kind === "room") {
-    if (!roomId) {
-      finishCall("failed", "ROOM_ONLY", undefined);
-      ctx.rejectToolCall(message, binding, "ROOM_ONLY", "房间会话缺少有效房间，无法提议团队记忆");
-      return;
-    }
-    if (scopeRaw !== "room") {
-      finishCall("failed", "INVALID_SCOPE", undefined);
-      ctx.rejectToolCall(message, binding, "INVALID_SCOPE", "房间会话只允许 scope=room；个人记忆请在直聊中提议");
-      return;
-    }
-  } else if (scopeRaw !== "user" && scopeRaw !== "thread" && scopeRaw !== "global") {
-    finishCall("failed", "INVALID_SCOPE", undefined);
-    ctx.rejectToolCall(message, binding, "INVALID_SCOPE", "直聊只允许 scope=user、thread 或 global；房间团队事实请在房间中提议");
-    return;
+  const origin=memoryOrigin(ctx.thread,thread.id);
+  if(!origin || (origin.roomId && !ctx.isRoomMember(origin.roomId,turnBotId))){
+    finishCall("failed","INVALID_SCOPE",undefined);ctx.rejectToolCall(message,binding,"INVALID_SCOPE","无法确认记忆来源或群成员身份");return;
   }
-  const scope = scopeRaw as MemoryInfo["scope"];
+  const scopeRaw=args.scope??(origin.roomId?"room":"thread");
+  if(!["room","user","global","thread"].includes(String(scopeRaw))||(!origin.roomId&&scopeRaw==="room")){
+    finishCall("failed","INVALID_SCOPE",undefined);ctx.rejectToolCall(message,binding,"INVALID_SCOPE","无效的记忆范围");return;
+  }
+  const scope:MemoryInfo["scope"]=origin.roomId?"room":origin.direct?scopeRaw as MemoryInfo["scope"]:"thread";
+  const actualRoomId=origin.roomId;
   const key = typeof args.key === "string" ? args.key.trim() : "";
   const value = typeof args.value === "string" ? args.value.trim() : "";
   if (!key || key.length > 100 || !value || value.length > 4000) {
@@ -574,39 +575,25 @@ function executeMemoryPropose(
     return;
   }
 
-  const targetStatus: MemoryInfo["status"] = thread.kind === "direct" && scope === "user" ? "accepted" : "proposed";
+  // Explicit human-approved writes keep their existing behavior. Automatic account-wide writes require direct user evidence.
+  const auto=ctx.approvalById(approvalId)?.auto===true;
+  const source=turn.sourceMessageId?ctx.one("SELECT text FROM messages WHERE id=? AND thread_id=? AND role='user'",turn.sourceMessageId,thread.id):undefined;
+  const userEvidence=isExplicitUserSharedStatement(asString(source?.text)) && asString(source?.text).normalize("NFKC").toLowerCase().includes(value.normalize("NFKC").toLowerCase());
   const now = Date.now();
   const tx = ctx.runTx((): { ok: true; memoryId: string; duplicate: boolean; status: MemoryInfo["status"] } | { ok: false; code: string; error: string } => {
-    const sameKey = scope === "room"
-      ? ctx.one(
-          `SELECT * FROM memories WHERE scope = 'room' AND room_id = ? AND key = ?
-           ORDER BY CASE status WHEN 'accepted' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END LIMIT 1`,
-          roomId, key,
-        )
-      : scope === "user"
-        ? ctx.one(
-            `SELECT * FROM memories WHERE scope = 'user' AND key = ?
-             ORDER BY CASE status WHEN 'accepted' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END LIMIT 1`,
-            key,
-          )
-      : scope === "global"
-        ? ctx.one(
-            `SELECT * FROM memories WHERE scope = 'global' AND bot_id = ? AND key = ?
-             ORDER BY CASE status WHEN 'accepted' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END LIMIT 1`,
-            turnBotId, key,
-          )
-        : ctx.one(
-            `SELECT * FROM memories WHERE scope = 'thread' AND bot_id = ? AND thread_id = ? AND key = ?
-             ORDER BY CASE status WHEN 'accepted' THEN 0 WHEN 'proposed' THEN 1 ELSE 2 END LIMIT 1`,
-            turnBotId, turn.threadId, key,
-          );
+    const owner=memoryScopeIdentity({scope,room_id:actualRoomId,thread_id:thread.id,bot_id:turnBotId});
+    const sameRows=ctx.query("SELECT * FROM memories WHERE LOWER(TRIM(key))=LOWER(TRIM(?)) AND archived_at IS NULL ORDER BY updated_at DESC",key).filter(row=>memoryScopeIdentity(row)===owner);
+    const exact=sameRows.find(row=>row.value===value&&["accepted","proposed","rejected"].includes(asString(row.status)));
+    if(exact)return {ok:true,memoryId:asString(exact.id),duplicate:true,status:asString(exact.status) as MemoryInfo["status"]};
+    const sameKey=sameRows.find(row=>row.status==="accepted")??sameRows.find(row=>row.status==="proposed");
+    const pending=sameRows.find(row=>row.status==="proposed");
+    if(pending)return {ok:false,code:"MEMORY_KEY_PENDING_CONFLICT",error:"同范围已有不同内容的冲突提议，需先处理该冲突"};
     const scopeLabel = scope === "room" ? "当前房间" : scope === "user" ? "用户共享记忆" : scope === "global" ? "该机器人" : "当前会话";
-    if (sameKey && asString(sameKey.status) === "accepted") {
-      if (scope === "user" && asString(sameKey.value) === value) {
-        return { ok: true, memoryId: asString(sameKey.id), duplicate: true, status: "accepted" };
-      }
-      return { ok: false, code: "MEMORY_KEY_CONFLICT", error: `${scopeLabel}已有同名的已采纳记忆，不会覆盖` };
+    if (sameKey && asString(sameKey.status) === "accepted" && asString(sameKey.value) === value) {
+      return { ok: true, memoryId: asString(sameKey.id), duplicate: true, status: "accepted" };
     }
+    const conflicting = sameKey && asString(sameKey.status)==="accepted" ? asString(sameKey.id):null;
+    const targetStatus:MemoryInfo["status"] = conflicting || (scope==="user"&&auto&&!userEvidence) ? "proposed":"accepted";
     if (sameKey && asString(sameKey.status) === "proposed") {
       if (asString(sameKey.value) !== value) {
         return {
@@ -620,7 +607,7 @@ function executeMemoryPropose(
     const turnCount = asNumber(ctx.one("SELECT COUNT(*) AS count FROM memory_proposal_charges WHERE turn_id = ?", message.turnId)?.count, 0);
     if (turnCount >= 3) return { ok: false, code: "TURN_BUDGET_EXCEEDED", error: "本轮最多新增 3 条记忆提议" };
     const hourCount = scope === "room"
-      ? asNumber(ctx.one("SELECT COUNT(*) AS count FROM memory_proposal_charges WHERE room_id = ? AND created_at >= ?", roomId, now - 60 * 60_000)?.count, 0)
+      ? asNumber(ctx.one("SELECT COUNT(*) AS count FROM memory_proposal_charges WHERE room_id = ? AND created_at >= ?", actualRoomId, now - 60 * 60_000)?.count, 0)
       : asNumber(ctx.one("SELECT COUNT(*) AS count FROM memory_proposal_charges WHERE room_id = '' AND bot_id = ? AND created_at >= ?", turnBotId, now - 60 * 60_000)?.count, 0);
     if (hourCount >= 20) {
       return scope === "room"
@@ -631,20 +618,23 @@ function executeMemoryPropose(
     const proposalTags = [scope === "room" ? "room_proposal" : scope === "user" ? "user_profile" : "personal_proposal", "c_tool"];
     ctx.sql.exec(
       `INSERT INTO memories(id, bot_id, scope, thread_id, room_id, status, proposed_by_bot_id, proposed_by_turn_id,
-         key, value, source, confidence, tags, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-      memoryId, turnBotId, scope, scope === "thread" ? turn.threadId : null, scope === "room" ? roomId : null,
+         key, value, source, confidence, tags, supersedes_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      memoryId, turnBotId, scope, scope === "thread" ? turn.threadId : null, scope === "room" ? actualRoomId : null,
       targetStatus, turnBotId, message.turnId, key, value, scope === "room" ? "room_proposal" : "personal_proposal",
-      JSON.stringify(proposalTags), now, now,
+      JSON.stringify(proposalTags), conflicting, now, now,
     );
     syncMemorySearchIndex(ctx.sql, { id: memoryId, key, value, tags: proposalTags, status: targetStatus }, now);
-    if (targetStatus === "accepted" && scope === "user") {
-      ctx.sql.exec("UPDATE bots SET memory_version = memory_version + 1");
+    if(targetStatus==="accepted"){
+      if(scope==="user")ctx.sql.exec("UPDATE bots SET memory_version=memory_version+1");
+      else if(scope==="global")ctx.sql.exec("UPDATE bots SET memory_version=memory_version+1 WHERE id=?",turnBotId);
+      else if(scope==="room")ctx.sql.exec("UPDATE rooms SET memory_version=memory_version+1 WHERE id=?",actualRoomId);
+      else ctx.sql.exec("UPDATE threads SET memory_version=memory_version+1 WHERE id=?",thread.id);
     }
     ctx.sql.exec(
       `INSERT INTO memory_proposal_charges(id, turn_id, thread_id, room_id, bot_id, memory_id, key_digest, request_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      crypto.randomUUID(), message.turnId, turn.threadId, scope === "room" ? roomId! : "", turnBotId, memoryId,
+      crypto.randomUUID(), message.turnId, turn.threadId, scope === "room" ? actualRoomId! : "", turnBotId, memoryId,
       sha256Hex(key), message.requestId, now,
     );
     return { ok: true, memoryId, duplicate: false, status: targetStatus };
@@ -827,63 +817,30 @@ export function handleCToolCall(
 ): void {
   const claimed = validateAndClaimCToolCall(ctx, message, binding);
   if (!claimed) return;
-  if (isDocumentTool(message.tool)) {
-    const result = { authorized: true };
-    claimed.finishCall("completed", null, result);
-    ctx.replyToolCall(message.requestId, binding, { ok: true, result }, message.turnId);
-    return;
-  }
-  if (message.tool === "memory_search") {
-    executeMemorySearch(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "ask_bot") {
-    executeAskBot(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "browser_control") {
-    executeBrowserControl(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "read_handoff") {
-    executeReadHandoff(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "list_bots") {
-    executeListBots(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "manage_room") {
-    void executeManageRoom(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "create_bot") {
-    void executeCreateBot(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "ask_model") {
-    void executeAskModel(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "ask_user") {
-    void executeAskUser(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "check_back") {
-    executeCheckBack(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "wait_until") {
-    executeWaitUntil(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "schedule_routine") {
-    executeScheduleRoutine(ctx, message, binding, claimed);
-    return;
-  }
-  if (message.tool === "todo_update") {
-    executeTodoUpdate(ctx, message, binding, claimed);
-    return;
-  }
-  executeMemoryPropose(ctx, message, binding, claimed);
+  const reportFailure=(err:unknown)=>{
+    // A handler might have changed state before failing to deliver its receipt.
+    // Persist an unknown outcome; never retry the same mutation automatically.
+    const detail=err instanceof Error?err.message:String(err);
+    claimed.finishCall("failed","TOOL_RESULT_UNKNOWN",undefined);
+    ctx.recordTrace(message.turnId,"ctool:"+message.requestId+":exception","tool",{tool:message.tool,code:"TOOL_RESULT_UNKNOWN"});
+    ctx.replyToolCall(message.requestId,binding,{ok:false,code:"TOOL_RESULT_UNKNOWN",error:"工具执行异常，请先核对目标状态再决定是否重试。"+redactText(detail,160)},message.turnId);
+  };
+  try { const result=CTOOL_HANDLERS[message.tool](ctx,message,binding,claimed); if(result)void result.catch(reportFailure); }
+  catch(err){reportFailure(err);}
 }
+
+type CToolHandler=(ctx:CToolHostContext,message:Extract<DaemonToCloud,{type:"tool.call"}>,binding:CToolBinding,claimed:ValidatedCToolContext)=>void|Promise<void>;
+const authorizeDocument:CToolHandler=(ctx,message,binding,claimed)=>{
+  const result={authorized:true};
+  claimed.finishCall("completed",null,result);
+  ctx.replyToolCall(message.requestId,binding,{ok:true,result},message.turnId);
+};
+// The protocol union is exhaustive: adding a tool without a Worker handler fails typecheck.
+const CTOOL_HANDLERS:Record<CToolName,CToolHandler>={
+  memory_search:executeMemorySearch,memory_propose:executeMemoryPropose,ask_bot:executeAskBot,
+  browser_control:executeBrowserControl,read_handoff:executeReadHandoff,list_bots:executeListBots,
+  manage_room:executeManageRoom,create_bot:executeCreateBot,delete_bot:executeDeleteBot,ask_model:executeAskModel,
+  ask_user:executeAskUser,check_back:executeCheckBack,wait_until:executeWaitUntil,schedule_routine:executeScheduleRoutine,todo_update:executeTodoUpdate,manage_skill:executeManageSkill,
+  document_read:authorizeDocument,document_create:authorizeDocument,document_edit:authorizeDocument,
+  document_convert:authorizeDocument,document_ocr:authorizeDocument,document_export:authorizeDocument,
+};

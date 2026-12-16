@@ -1,8 +1,10 @@
+import { ComposerModelControls, type ComposerModelSettings } from "./ComposerModelControls";
+import { ComposerModeMenu, ComposerPlusMenu } from "./ComposerMenus";
 import { lazy, Suspense } from "react";
 import type { BenchContext } from "./Workbench";
 const Workbench = lazy(() => import("./Workbench"));
 import { countRender } from "../shared/performance";
-import { ArrowUp, BookOpen, Check, ChevronDown, CircleAlert, Compass, FileText, LoaderCircle, Mic, MicOff, Paperclip, Play, Square, X, Zap } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, CircleAlert, FileText, LoaderCircle, MicOff, Square, X } from "lucide-react";
 import {
   forwardRef,
   useCallback,
@@ -47,6 +49,7 @@ export type ComposerSlashAction =
 
 interface ComposerProps {
   bench?: BenchContext;
+  modelSettings?: ComposerModelSettings;
   draftStore?: ComposerDraft;
   value: string;
   placeholder?: string;
@@ -163,7 +166,7 @@ function ComposerSlashPalette({
 export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer(
   {
     value,
-    draftStore, bench,
+    draftStore, bench, modelSettings,
     placeholder = "给 Zoo World 发送消息…",
     mode = "execute",
     turbo = false,
@@ -214,8 +217,18 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   const valueRef = useRef(value);
   valueRef.current = value;
   const [benchOpen, setBenchOpen] = useState(false);
+  const [modelPending,setModelPending] = useState(false);
+  const modelPendingRef=useRef(false);
+  const updateModelSettings=useCallback(async (work:()=>Promise<void>)=>{
+    if(modelPendingRef.current)return;
+    modelPendingRef.current=true;setModelPending(true);
+    try { await work(); } finally { modelPendingRef.current=false;setModelPending(false); }
+  },[]);
+  const changeComposerModel=useCallback((model: string,scope: import("./ModelPicker").ModelScope)=>updateModelSettings(()=>modelSettings!.onModelChange(model,scope)),[modelSettings,updateModelSettings]);
+  const changeComposerEffort=useCallback((effort:string|null)=>updateModelSettings(()=>modelSettings!.onEffortChange(effort)),[modelSettings,updateModelSettings]);
   const [busyMenuOpen, setBusyMenuOpen] = useState(false);
   const [dismissedSuggestion, setDismissedSuggestion] = useState<string | null>(null);
+  const [dismissedVoiceError, setDismissedVoiceError] = useState<string | null>(null);
   const [doubleEnterHintUntil, setDoubleEnterHintUntil] = useState(0);
   const lastQueueEnterAtRef = useRef(0);
   const [talk,setTalk] = useState(false);
@@ -287,7 +300,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     sending,
     uploading,
     attachmentsDisabled,
-  }) && !blockedByTextOnlyAttachments;
+  }) && !blockedByTextOnlyAttachments && !modelPending;
 
   useEffect(() => {
     if (!isBusyAction) setBusyMenuOpen(false);
@@ -334,6 +347,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   }, [draftStore, value]);
 
   const handleSubmit = () => {
+    if (modelPendingRef.current) return;
     const value = draftStore?.get() ?? valueRef.current;
     if (voice.listening) voice.stop();
     const slashSetup = onOpenSetupWizard ? parseSlashSetupCommand(value) : { matched: false };
@@ -391,6 +405,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
       !event.shiftKey
     ) {
       event.preventDefault();
+      if (modelPendingRef.current) return;
       // 运行中且处于排队模式：1.5s 内连按两次 Enter 立即触发插队/转向，不打断常规单按逻辑
       if (running && effectiveBusyMode === "queue" && value.trim()) {
         const now = Date.now();
@@ -442,6 +457,18 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     event.preventDefault();
     onAttachFiles(files);
   };
+
+  const visibleVoiceError = voice.error && voice.error !== dismissedVoiceError ? voice.error : null;
+  const showComposerHint = Boolean(
+    voice.listening
+      || visibleVoiceError
+      || goalSteerAvailable
+      || running
+      || turbo
+      || attachmentsDisabled
+      || mode === "plan"
+      || mode === "learn",
+  );
 
   return (
     <form
@@ -560,143 +587,137 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           event.target.value = "";
         }}
       />
-      <div className="composer-footer">
+      {benchOpen && bench && (
+        <Suspense fallback={<span className="composer-hint-text">载入中…</span>}>
+          <Workbench
+            startTalk={voiceEnabled && !disabled && !running && !sending && !isRoom ? () => { setTalk(true); voice.start(); } : undefined}
+            hasFiles={attachments.length > 0}
+            key={bench.thread}
+            context={bench}
+            initial={draftStore?.get() ?? value}
+            close={() => setBenchOpen(false)}
+            attach={attachmentsDisabled || uploading ? undefined : onAttachFiles}
+            insert={(text) => onChange([draftStore?.get() ?? value, text].filter(Boolean).join("\n\n"))}
+          />
+        </Suspense>
+      )}
+      {showComposerHint && (
+        <div
+          className={`composer-hint composer-status-strip ${voice.listening || running || goalSteerAvailable ? "is-running" : ""} ${visibleVoiceError ? "is-error" : ""}`}
+          title={visibleVoiceError ?? (running || goalSteerAvailable ? liveStatusText || undefined : undefined)}
+        >
+          {voice.listening ? (
+            <>
+              <span className="mini-pulse" />
+              <span className="composer-hint-text">{voice.interim ? `听写中：${voice.interim}` : "正在聆听语音输入…"}</span>
+            </>
+          ) : visibleVoiceError ? (
+            <>
+              <CircleAlert size={12} />
+              <span className="composer-hint-text">{visibleVoiceError}</span>
+              <button
+                type="button"
+                className="composer-hint-dismiss"
+                aria-label="忽略语音提示"
+                onClick={() => setDismissedVoiceError(visibleVoiceError)}
+              >
+                <X size={11} />
+              </button>
+            </>
+          ) : goalSteerAvailable ? (
+            <>
+              <span className="mini-pulse" />
+              <span className="composer-hint-text">{liveStatusText || "目标步骤运行中 · 可直接补充要求"}</span>
+            </>
+          ) : running ? (
+            <>
+              <span className="mini-pulse" />
+              <span className="composer-hint-text">
+                {doubleEnterHintUntil > Date.now()
+                  ? "1.5 秒内再按一次 Enter 立即插队/转向"
+                  : (liveStatusText || (queuedCount > 0 ? `排队 ${queuedCount} 条，可继续发送或停止` : "运行中 · 可继续发送排队"))}
+              </span>
+            </>
+          ) : turbo ? (
+            <span className="composer-hint-text">Turbo · 自动放行读取与单文件编辑</span>
+          ) : attachmentsDisabled ? (
+            <span className="composer-hint-text">{attachmentsDisabledReason}</span>
+          ) : mode === "learn" ? (
+            <span className="composer-hint-text">/learn · 提炼并沉淀可复用经验到长期记忆</span>
+          ) : (
+            <span className="composer-hint-text">仅规划 · 只读输出方案</span>
+          )}
+        </div>
+      )}
+      <div className={`composer-footer${modelSettings ? " has-model-controls" : ""}`}>
         <div className="composer-tools">
-          {bench && <button type="button" className="icon-button" title="工作台 · 文件与知识库" aria-label="打开工作台" onClick={()=>setBenchOpen(true)}><FileText size={16}/></button>}
-          {benchOpen && bench && <Suspense fallback={<span>载入中…</span>}><Workbench startTalk={voiceEnabled && !disabled && !running && !sending && !isRoom ? ()=>{setTalk(true);voice.start();}:undefined} hasFiles={attachments.length>0} key={bench.thread} context={bench} initial={draftStore?.get() ?? value} close={()=>setBenchOpen(false)} attach={attachmentsDisabled || uploading ? undefined : onAttachFiles} insert={text=>onChange([draftStore?.get() ?? value,text].filter(Boolean).join("\n\n"))}/></Suspense>}
-          <button
-            type="button"
-            className="icon-button composer-attach"
-            onClick={() => fileRef.current?.click()}
-            disabled={disabled || sending || uploading || attachmentsDisabled}
-            aria-label={attachmentsDisabled ? attachmentsDisabledReason : "上传图片或文档"}
-            title={attachmentsDisabled ? attachmentsDisabledReason : "上传图片或文档（也可粘贴或拖入）"}
-          >
-            {uploading ? <LoaderCircle className="spin" size={16} /> : <Paperclip size={16} />}
-          </button>
-          {talk && <button type="button" onClick={()=>{voice.stop();stopSpeaking();setTalk(false);talkWaiting.current=false;}}>结束对话</button>}
-          {voiceEnabled && (
-            <button
-              type="button"
-              className={`icon-button composer-voice ${voice.listening ? "is-listening" : ""}`}
-              onClick={voice.toggle}
-              disabled={disabled || sending || !voice.supported}
-              aria-pressed={voice.listening}
-              aria-label={voice.listening ? "停止语音听写" : "语音听写输入"}
-              title={
-                !voice.supported
-                  ? "当前环境暂不支持内置语音听写"
-                  : voice.error
-                    ? voice.error
-                    : voice.listening
-                      ? "点击停止语音听写"
-                      : `语音听写输入（${voiceLang}）`
-              }
-            >
-              {voice.listening ? <MicOff size={15} /> : <Mic size={15} />}
-            </button>
-          )}
           {onModeChange && (
-            <div className="composer-mode-toggle" role="group" aria-label="执行模式">
-              <button
-                type="button"
-                className={mode === "execute" && !turbo ? "is-active" : ""}
-                aria-pressed={mode === "execute" && !turbo}
-                onClick={() => {
-                  onTurboChange?.(false);
-                  onModeChange("execute");
-                }}
-                title="正常执行：允许读写和命令审批"
-              >
-                <Play size={12} /> 执行
-              </button>
-              <button
-                type="button"
-                className={mode === "plan" ? "is-active" : ""}
-                aria-pressed={mode === "plan"}
-                disabled={planModeDisabled}
-                onClick={() => onModeChange("plan")}
-                title={planModeDisabled ? planModeDisabledReason : "仅规划：只读探路并输出方案，不修改文件"}
-              >
-                <Compass size={12} /> 仅规划
-              </button>
-              <button
-                type="button"
-                className={mode === "learn" ? "is-learn is-active" : "is-learn"}
-                aria-pressed={mode === "learn"}
-                onClick={() => {
-                  onTurboChange?.(false);
-                  onModeChange("learn");
-                }}
-                title="/learn 经验沉淀：提炼并保存可复用规则与经验到长期记忆"
-              >
-                <BookOpen size={12} /> 学习
-              </button>
-              {onTurboChange && (
-                <button
-                  type="button"
-                  className={turbo ? "is-active" : ""}
-                  aria-pressed={turbo}
-                  disabled={disabled || sending}
-                  onClick={() => onTurboChange(!turbo)}
-                  title="自动批准可验证的读取、搜索、只读命令和工作区内单文件编辑"
-                >
-                  <Zap size={12} /> Turbo
-                </button>
-              )}
-              {onBoostChange && (
-                <button
-                  type="button"
-                  className={boost ? "is-active" : ""}
-                  aria-pressed={boost}
-                  disabled={disabled || sending}
-                  onClick={() => onBoostChange(!boost)}
-                  title="⚡ Boost 自主长程推进：解除固定轮次限制，自动预约回查与进度驱动，遇循环/预算上限自动熔断"
-                >
-                  <Zap size={12} /> Boost
-                </button>
-              )}
-            </div>
+            <ComposerModeMenu
+              mode={mode}
+              turbo={turbo}
+              boost={boost}
+              disabled={disabled || sending}
+              planModeDisabled={planModeDisabled}
+              planModeDisabledReason={planModeDisabledReason}
+              onModeChange={onModeChange}
+              onTurboChange={onTurboChange}
+              onBoostChange={onBoostChange}
+            />
           )}
-          {(voice.listening || voice.error || goalSteerAvailable || running || turbo || attachmentsDisabled || mode === "plan" || mode === "learn") && (
-            <span
-              className={`composer-hint ${voice.listening || running || goalSteerAvailable ? "is-running" : ""}`}
-              title={voice.error ?? (running || goalSteerAvailable ? liveStatusText || undefined : undefined)}
-            >
-              {voice.listening ? (
-                <>
-                  <span className="mini-pulse" />
-                  <span className="composer-hint-text">{voice.interim ? `听写中：${voice.interim}` : "正在聆听语音输入…"}</span>
-                </>
-              ) : voice.error ? (
-                <span className="composer-hint-text">{voice.error}</span>
-              ) : goalSteerAvailable ? (
-                <>
-                  <span className="mini-pulse" />
-                  <span className="composer-hint-text">{liveStatusText || "目标步骤运行中 · 可直接补充要求"}</span>
-                </>
-              ) : running ? (
-                <>
-                  <span className="mini-pulse" />
-                  <span className="composer-hint-text">
-                    {doubleEnterHintUntil > Date.now()
-                      ? "1.5 秒内再按一次 Enter 立即插队/转向"
-                      : (liveStatusText || (queuedCount > 0 ? `排队 ${queuedCount} 条，可继续发送或停止` : "运行中 · 可继续发送排队"))}
-                  </span>
-                </>
-              ) : turbo ? (
-                <span className="composer-hint-text">Turbo · 自动放行读取与单文件编辑</span>
-              ) : attachmentsDisabled ? (
-                <span className="composer-hint-text">{attachmentsDisabledReason}</span>
-              ) : mode === "learn" ? (
-                <span className="composer-hint-text">/learn · 提炼并沉淀可复用经验到长期记忆</span>
-              ) : (
-                <span className="composer-hint-text">仅规划 · 只读输出方案</span>
-              )}
-            </span>
+          {modelSettings && (
+            <ComposerModelControls
+              settings={modelSettings}
+              disabled={Boolean(disabled || sending || running || modelPending)}
+              onChangeModel={changeComposerModel}
+              onChangeEffort={changeComposerEffort}
+            />
           )}
         </div>
         <div className="composer-actions">
+          {talk && (
+            <button
+              type="button"
+              className="composer-stop-button"
+              onClick={() => { voice.stop(); stopSpeaking(); setTalk(false); talkWaiting.current = false; }}
+            >
+              结束对话
+            </button>
+          )}
+          {voiceEnabled && voice.listening && (
+            <button
+              type="button"
+              className="icon-button composer-voice is-listening"
+              onClick={voice.toggle}
+              disabled={disabled || sending}
+              aria-pressed="true"
+              aria-label="停止语音听写"
+              title="点击停止语音听写"
+            >
+              <MicOff size={15} />
+            </button>
+          )}
+          <ComposerPlusMenu
+            hasBench={Boolean(bench)}
+            onOpenBench={() => setBenchOpen(true)}
+            onPickFiles={() => fileRef.current?.click()}
+            uploading={uploading}
+            attachmentsDisabled={attachmentsDisabled}
+            attachmentsDisabledReason={attachmentsDisabledReason}
+            voiceEnabled={voiceEnabled}
+            voiceSupported={voice.supported}
+            voiceListening={voice.listening}
+            voiceError={voice.error}
+            voiceLang={voiceLang}
+            onToggleVoice={() => {
+              setDismissedVoiceError(null);
+              voice.toggle();
+            }}
+            onInsertSlash={() => {
+              onChange("/");
+              requestAnimationFrame(() => textareaRef.current?.focus());
+            }}
+            disabled={disabled || sending}
+          />
           {running && queuedCount > 0 && onPrioritizeThread && (
             <button
               type="button"

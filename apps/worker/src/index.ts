@@ -1,5 +1,5 @@
 import { PersonalAgentDO } from "./personal-agent.ts";
-import { authorize, authorizeDaemon, localDevelopment, session, validOrigin } from "./auth.ts";
+import { authorize, authorizeDaemon, buildSessionCookieHeader, localDevelopment, session, validOrigin } from "./auth.ts";
 import { HEALTH_CAPABILITIES, HEALTH_PROTOCOL_VERSION } from "../../../packages/protocol/src/index.ts";
 
 export interface Env {
@@ -20,6 +20,17 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       if (!validOrigin(request, env)) return Response.json({ error: "不允许的请求来源" }, { status: 403 });
       if (url.pathname === "/api/session") return session(request, env);
+      if (url.pathname === "/api/mobile/pair/exchange" && request.method === "POST") {
+        const headers = new Headers(request.headers);
+        headers.delete("x-aster-auth");
+        headers.set("x-aster-auth", "pair_exchange");
+        const verifyRes = await env.PERSONAL_AGENT.get(env.PERSONAL_AGENT.idFromName("default")).fetch(new Request(request, { headers }));
+        if (!verifyRes.ok) return verifyRes;
+        const cookieHeader = await buildSessionCookieHeader(request, env);
+        const resHeaders = new Headers({ "cache-control": "no-store" });
+        if (cookieHeader) resHeaders.set("set-cookie", cookieHeader);
+        return Response.json({ ok: true, localDev: !cookieHeader && localDevelopment(request, env) }, { headers: resHeaders });
+      }
       if (url.pathname === "/api/daemon/connect") {
         if (!localDevelopment(request, env) && (!env.DAEMON_TOKEN || env.DAEMON_TOKEN === "dev-token" || env.DAEMON_TOKEN.length < 32)) {
           return Response.json({ error: "请配置生产 daemon 密钥" }, { status: 503 });

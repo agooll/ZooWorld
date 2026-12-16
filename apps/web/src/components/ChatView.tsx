@@ -711,7 +711,11 @@ export function ChatView({
   });
   const changeBenchModel = useStableHandler(onModelChange);
   const bench = useMemo(() => ({ latest: () => messageFeed.get().slice().reverse().find(m=>m.role==="assistant" && !m.streaming)?.text, thread: historyThreadKey, models: engine.models, select: onSelectThread, change: changeBenchModel }), [historyThreadKey, engine.models, onSelectThread, changeBenchModel, messageFeed]);
-  const composer = <ComposerPanel bench={bench} ref={composerRef} draft={draft} disabled={historyLoading || (goalActive && !goalSteerAvailable)}
+  const composerModelSettings = useMemo(() => effectiveModel ? ({
+    models: engine.models, value: effectiveModel, defaultModel: engine.defaultModel, unavailableGroups: engine.unavailableModelGroups,
+    effortOptions, effortValue, effortCurrent, effortLoading, effortNote, effortError, onModelChange, onEffortChange, onEffortRetry, onOpenProviders,
+  }) : undefined, [engine.models, engine.defaultModel, engine.unavailableModelGroups, effectiveModel, effortOptions, effortValue, effortCurrent, effortLoading, effortNote, effortError, onModelChange, onEffortChange, onEffortRetry, onOpenProviders]);
+  const composer = <ComposerPanel modelSettings={composerModelSettings} bench={bench} ref={composerRef} draft={draft} disabled={historyLoading || (goalActive && !goalSteerAvailable)}
     mode={extraAcp && turnMode === "plan" ? "execute" : turnMode}
     turbo={turbo}
     onTurboChange={!extraAcp && thread?.kind === "direct" ? onTurboChange : undefined}

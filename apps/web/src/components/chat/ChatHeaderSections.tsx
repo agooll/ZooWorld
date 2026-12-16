@@ -38,6 +38,7 @@ import type {
   ThreadInfo,
 } from "../../shared/types";
 import { BotFace, type BotMood } from "../BotFace";
+import { EffortPicker } from "../EffortPicker";
 import { ModelPicker, type ModelScope } from "../ModelPicker";
 import { RoomAvatarCollage } from "../RoomAvatarCollage";
 import { SourceBadge } from "../SourceBadge";
@@ -533,7 +534,7 @@ export function RunConfigPopover(props: {
         <ModelPicker
           models={props.engine.models}
           value={props.effectiveModel}
-          disabled={!props.thread || props.historyLoading || props.running}
+          disabled={props.historyLoading || props.running}
           onChange={props.onModelChange}
           defaultModel={props.engine.defaultModel}
           unavailableGroups={props.engine.unavailableModelGroups}
@@ -558,6 +559,20 @@ export function RunConfigPopover(props: {
           effortError={props.effortError}
           onEffortChange={props.onEffortChange}
           onEffortRetry={props.onEffortRetry}
+        />
+      </div>
+      <div className="run-config-field">
+        <span className="run-config-field-label">推理档位</span>
+        <EffortPicker
+          options={props.effortOptions}
+          value={props.effortValue}
+          current={props.effortCurrent}
+          loading={props.effortLoading}
+          note={props.effortNote}
+          error={props.effortError}
+          disabled={props.historyLoading || props.running}
+          onRetry={props.onEffortRetry}
+          onChange={props.onEffortChange}
         />
       </div>
       <dl className="run-config-facts">

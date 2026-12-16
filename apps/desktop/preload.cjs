@@ -37,4 +37,16 @@ contextBridge.exposeInMainWorld("asterDesktop", {
     set: (profileId, apiKey) => ipcRenderer.invoke("aster:api-keys:set", { profileId, apiKey }),
     remove: (profileId) => ipcRenderer.invoke("aster:api-keys:delete", { profileId }),
   },
+  quickCapture: {
+    status: () => ipcRenderer.invoke("aster:quick-capture:status"),
+    trigger: (intent, text) => ipcRenderer.invoke("aster:quick-capture:trigger", { intent, text }),
+    setShortcut: (shortcut) => ipcRenderer.invoke("aster:quick-capture:set-shortcut", { shortcut }),
+    consume: () => ipcRenderer.invoke("aster:quick-capture:consume"),
+    onCapture: (listener) => {
+      if (typeof listener !== "function") return () => {};
+      const wrapped = (_event, payload) => listener(payload);
+      ipcRenderer.on("aster:quick-capture", wrapped);
+      return () => ipcRenderer.removeListener("aster:quick-capture", wrapped);
+    },
+  },
 });

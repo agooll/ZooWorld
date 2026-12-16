@@ -376,6 +376,16 @@ export const api = {
       body: JSON.stringify(modelId ? { modelId } : {}),
     }),
   login: (token: string) => request<{ ok: boolean }>("/api/session", { method: "POST", body: JSON.stringify({ token }) }),
+  createMobilePairCode: (label = "mobile") =>
+    request<{ code: string; expiresAt: number; ttlSeconds: number }>("/api/mobile/pair/create", {
+      method: "POST",
+      body: JSON.stringify({ label }),
+    }),
+  exchangeMobilePairCode: (code: string) =>
+    request<{ ok: boolean; localDev?: boolean }>("/api/mobile/pair/exchange", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
   createRoutine: (body: {
     name: string;
     triggerType?: "schedule" | "folder";

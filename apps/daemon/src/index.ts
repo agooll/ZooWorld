@@ -32,6 +32,7 @@ import {
 import { normalizeProbeSpecs, probeSpecsDigest } from "../../../packages/protocol/src/index.ts";
 import { WORKSPACE_ROOT_TOKEN, normalizeChangeset } from "../../../packages/protocol/src/index.ts";
 import { ACP_TIMEOUT_LIMITS, OpenCodeAcpClient, parseBoundedTimeoutMs } from "./acp.ts";
+import { extractApiUsage } from "./api-usage.ts";
 import { runWaitProbe } from "./wait-probe.ts";
 import {
   commitWorkspaceChanges,
@@ -386,27 +387,8 @@ function reconcileApiProfiles(forceSend = false): void {
   }
 }
 
-function numberField(record: Record<string, unknown>, names: string[]): number | undefined {
-  for (const name of names) {
-    const value = record[name];
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-  }
-  return undefined;
-}
-
 function usageInfo(value: unknown): UsageInfo | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const record = value as Record<string, unknown>;
-  const nested = record.usage && typeof record.usage === "object" && !Array.isArray(record.usage)
-    ? record.usage as Record<string, unknown>
-    : record;
-  const inputTokens = numberField(nested, ["inputTokens", "input_tokens", "input", "promptTokens", "prompt_tokens"]);
-  const outputTokens = numberField(nested, ["outputTokens", "output_tokens", "output", "completionTokens", "completion_tokens"]);
-  const totalTokens = numberField(nested, ["totalTokens", "total_tokens", "total"]);
-  const costUsd = numberField(nested, ["costUsd", "cost_usd", "cost", "totalCost", "total_cost"]);
-  const cachedReadTokens = numberField(nested, ["cachedReadTokens", "cached_read_tokens", "cacheReadTokens", "cachedInputTokens", "cached_input_tokens"]);
-  if (inputTokens === undefined && outputTokens === undefined && totalTokens === undefined && costUsd === undefined && cachedReadTokens === undefined) return undefined;
-  return { ...(inputTokens !== undefined ? { inputTokens } : {}), ...(outputTokens !== undefined ? { outputTokens } : {}), ...(totalTokens !== undefined ? { totalTokens } : {}), ...(costUsd !== undefined ? { costUsd } : {}), ...(cachedReadTokens !== undefined ? { cachedReadTokens } : {}) };
+  return extractApiUsage(value);
 }
 
 function loadCachedModels(): void {
@@ -474,7 +456,7 @@ function rememberEfforts(model: string, efforts: { value: string; label: string 
 }
 
 function allMergedModels(): ModelOption[] {
-  return [...modelsWithEfforts(), ...buildMultiAcpModelOptions(acpEngines)];
+  return modelsWithEfforts([...models, ...buildMultiAcpModelOptions(acpEngines)]);
 }
 
 function resolveAcpEngine(engineId: string): { id: string; command: string; args: string[]; kind: "opencode" | "generic" } | { error: string } {
@@ -658,24 +640,19 @@ async function probeModelConfig(message: Extract<CloudToDaemon, { type: "model.c
     return;
   }
   const multiAcp = parseAcpModelId(model);
-  if (multiAcp) {
-    send({
-      type: "model.config.response",
-      requestId: message.requestId,
-      model,
-      status: "unsupported",
-      error: "多引擎 ACP 模型使用默认推理档位",
-    });
+  const resolved = multiAcp ? resolveAcpEngine(multiAcp.engineId) : {id:"opencode",command:binary,args:["acp"],kind:"opencode" as const};
+  if ("error" in resolved) {
+    send({ type:"model.config.response", requestId:message.requestId, model, status:"error", error:resolved.error });
     return;
   }
-  const client = new OpenCodeAcpClient(binary, workspace, {
+  const client = new OpenCodeAcpClient(resolved.command, workspace, {
     onEvent: () => {},
     onPermission: () => {},
     onExit: () => {},
-  }, ["acp"], { ...acpClientTimeouts });
+  }, resolved.args, { ...acpClientTimeouts, engineKind:resolved.kind });
   try {
     const outcome = await Promise.race([
-      client.probeConfig(model),
+      client.probeConfig(multiAcp?.modelId ?? model),
       new Promise<never>((_, reject) => {
         const timer = setTimeout(() => reject(new Error(`模型配置探测超时（${MODEL_CONFIG_PROBE_TIMEOUT_MS}ms）`)), MODEL_CONFIG_PROBE_TIMEOUT_MS);
         timer.unref();
@@ -691,7 +668,7 @@ async function probeModelConfig(message: Extract<CloudToDaemon, { type: "model.c
       status: outcome.status,
       ...(outcome.efforts ? { efforts: outcome.efforts } : {}),
       ...(outcome.current ? { current: outcome.current } : {}),
-      confirmedModel: outcome.confirmedModel,
+      confirmedModel: multiAcp ? model : outcome.confirmedModel,
     });
     send({ type: "daemon.models", models: allMergedModels(), defaultModel, acpEngines: publicAcpEngines() });
   } catch (error) {

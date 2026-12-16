@@ -116,3 +116,11 @@ test("runScheduledMemoryDream archives expired memories while keeping prohibitio
   assert.equal(h.one("SELECT archived_at FROM memories WHERE id = 'm-keep'").archived_at, null);
   assert.equal(listMemoryDreamRuns(h.query, 5).length, 1);
 });
+
+test("dream consolidation never proposes merges across different room or bot ownership",async()=>{
+  const h=setupMemoryEvolutionDb(),now=Date.now();
+  const {runMemoryDreamConsolidation}=await import("../src/memory-dream.ts");
+  for(const [id,room] of [["one","room-a"],["two","room-b"]])h.sql.exec("INSERT INTO memories(id,bot_id,scope,room_id,status,key,value,source,confidence,tags,created_at,updated_at) VALUES (?, 'b1','room',?,'accepted','项目规则','必须运行测试','manual',1,'[]',?,?)",id,room,now,now);
+  const p=runMemoryDreamConsolidation({...h,publish:()=>{}},now);
+  assert.equal(p.created.some(x=>x.sourceIds.includes("one")&&x.sourceIds.includes("two")),false);
+});

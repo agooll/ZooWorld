@@ -1,3 +1,4 @@
+import { memoryOrigin, isExplicitUserSharedStatement, memoryScopeIdentity } from "./memory-scope.ts";
 import type { GoalInfo, MemoryInfo, RoomInfo, ServerEvent } from "../../../packages/protocol/src/index.ts";
 import { asNumber, asString, type Row } from "./do-utils.ts";
 import { chineseTokens, normalizeMemoryKey, syncMemorySearchIndex } from "./memory-index.ts";
@@ -24,7 +25,7 @@ const DURABLE_CORRECTION_RE = /(?:不对[，,\s]|错了[，,\s]|更正为?|纠�
 
 function extractKeyValueFromCorrection(text: string): { key: string; value: string } | undefined {
   const clean = text.replace(/\s+/g, " ").trim();
-  if (!clean || clean.length > 1500 || !DURABLE_CORRECTION_RE.test(clean)) return undefined;
+  if (!clean || clean.length > 1500 || /(?:假设|假如|what if|suppose)/i.test(clean) || /[?？]$/.test(clean) || !DURABLE_CORRECTION_RE.test(clean)) return undefined;
 
   const rewriteMatch = clean.match(
     /(?:不对[，,\s]*|错了[，,\s]*|请记住[：:\s]*|记住[：:\s]*|以后(?:统一)?[：:\s]*)?([\u4e00-\u9fffA-Za-z0-9_.\-]{2,24}?)(?:必须|统一|固定)?(?:改为|改成|更正为|纠正为|改用|设为|是|为)[:：\s]*(.+)$/,
@@ -131,7 +132,7 @@ export function extractUserProfileMemories(text: string): Array<{
   tags: string[];
 }> {
   const normalized = text.replace(/\s+/g, " ").trim();
-  if (!normalized || normalized.length > 1500) return [];
+  if (!normalized || normalized.length > 1500 || /(?:假设|假如|what if|suppose)/i.test(normalized)) return [];
   const clauses = splitStatementClauses(text);
   if (clauses.length === 0) return [];
 
@@ -212,7 +213,7 @@ export function extractUserProfileMemories(text: string): Array<{
         const prefKey = `pref:${normalizeMemoryKey(pref).slice(0, 32)}`;
         add({
           candidateKey: prefKey,
-          key: "用户偏好习惯",
+          key: "偏好："+pref.slice(0,60),
           value: pref,
           confidence: 0.88,
           tags: ["extracted", "user_profile", "preference"],
@@ -257,7 +258,9 @@ export function enqueueUserCorrectionExtractionIfApplicable(
   const extracted = extractKeyValueFromCorrection(params.userText);
   if (!extracted) return { enqueued: false };
 
-  const scope: MemoryInfo["scope"] = thread.kind === "room" && thread.roomId ? "room" : "global";
+  const origin=memoryOrigin(host.thread,params.threadId);
+  if(!origin)return {enqueued:false};
+  const scope:MemoryInfo["scope"]=origin.roomId?"room":origin.direct?"global":"thread";
   const candidateKey = `corr:${normalizeMemoryKey(extracted.key) || "rule"}`;
   return enqueueMemoryExtractionJob(host, {
     sourceEventId: params.sourceEventId,
@@ -266,7 +269,7 @@ export function enqueueUserCorrectionExtractionIfApplicable(
     scope,
     botId: params.botId,
     threadId: params.threadId,
-    ...(scope === "room" && thread.roomId ? { roomId: thread.roomId } : {}),
+    ...(origin.roomId ? {roomId:origin.roomId} : {}),
     payload: {
       key: extracted.key,
       value: extracted.value,
@@ -288,6 +291,8 @@ export function enqueueUserProfileExtractionIfApplicable(
 ): { enqueuedCount: number; jobIds: string[] } {
   const thread = host.thread(params.threadId);
   if (!thread) return { enqueuedCount: 0, jobIds: [] };
+  const origin=memoryOrigin(host.thread,params.threadId);
+  if(!origin || (!origin.direct&&!origin.roomId))return {enqueuedCount:0,jobIds:[]};
   const items = extractUserProfileMemories(params.userText);
   if (items.length === 0) return { enqueuedCount: 0, jobIds: [] };
 
@@ -298,7 +303,8 @@ export function enqueueUserProfileExtractionIfApplicable(
       sourceEventId: params.sourceEventId,
       candidateKey: item.candidateKey,
       triggerKind: "user_profile",
-      scope: "user",
+      scope: origin.roomId?"room":item.candidateKey.startsWith("profile:note:")&&!isExplicitUserSharedStatement(params.userText)?"thread":"user",
+      ...(origin.roomId?{roomId:origin.roomId}:{}),
       botId: params.botId,
       threadId: params.threadId,
       payload: {
@@ -326,7 +332,9 @@ export function enqueueGoalVerifiedExtraction(
   const botId = thread?.botId ?? goal.botId;
   if (!thread || !botId) return { enqueued: false };
 
-  const scope: MemoryInfo["scope"] = thread.kind === "room" && thread.roomId ? "room" : "thread";
+  const origin=memoryOrigin(host.thread,goal.threadId);
+  if(!origin)return {enqueued:false};
+  const scope:MemoryInfo["scope"]=origin.roomId?"room":"thread";
   const key = `${goal.title.slice(0, 72)} · 验收结论`;
   const summary = goal.steps
     .filter((s) => s.status === "completed")
@@ -340,7 +348,7 @@ export function enqueueGoalVerifiedExtraction(
     scope,
     botId,
     threadId: goal.threadId,
-    ...(scope === "room" && thread.roomId ? { roomId: thread.roomId } : {}),
+    ...(origin.roomId ? {roomId:origin.roomId}:{}),
     payload: {
       key,
       value,
@@ -399,35 +407,36 @@ function tokenizeTopic(text: string): Set<string> {
 
 function findConflictingAcceptedRow(
   host: MemoryExtractorHost,
-  params: { scope: MemoryInfo["scope"]; botId: string; threadId?: string; roomId?: string; key: string },
+  params: { scope: MemoryInfo["scope"]; botId: string; threadId?: string; roomId?: string; key: string; allowTopicMatch?:boolean },
 ): { id: string; value: string } | undefined {
   const keyNorm = normalizeMemoryKey(params.key);
   const rows = params.scope === "user"
     ? host.query<Row>(
-        "SELECT id, key, key_norm, value FROM memories WHERE scope = 'user' AND status = 'accepted' ORDER BY updated_at DESC",
+        "SELECT id, key, key_norm, value FROM memories WHERE scope = 'user' AND status = 'accepted' AND archived_at IS NULL ORDER BY updated_at DESC",
       )
     : params.scope === "room"
       ? host.query<Row>(
-          "SELECT id, key, key_norm, value FROM memories WHERE scope = 'room' AND room_id = ? AND status = 'accepted' ORDER BY updated_at DESC",
+          "SELECT id, key, key_norm, value FROM memories WHERE scope = 'room' AND room_id = ? AND status = 'accepted' AND archived_at IS NULL ORDER BY updated_at DESC",
           params.roomId ?? "",
         )
       : params.scope === "thread"
         ? host.query<Row>(
-            "SELECT id, key, key_norm, value FROM memories WHERE scope = 'thread' AND bot_id = ? AND thread_id = ? AND status = 'accepted' ORDER BY updated_at DESC",
+            "SELECT id, key, key_norm, value FROM memories WHERE scope = 'thread' AND bot_id = ? AND thread_id = ? AND status = 'accepted' AND archived_at IS NULL ORDER BY updated_at DESC",
             params.botId,
             params.threadId ?? "",
           )
         : host.query<Row>(
-            "SELECT id, key, key_norm, value FROM memories WHERE scope = 'global' AND bot_id = ? AND status = 'accepted' ORDER BY updated_at DESC",
+            "SELECT id, key, key_norm, value FROM memories WHERE scope = 'global' AND bot_id = ? AND status = 'accepted' AND archived_at IS NULL ORDER BY updated_at DESC",
             params.botId,
           );
 
   for (const row of rows) {
     const rNorm = asString(row.key_norm) || normalizeMemoryKey(asString(row.key));
-    if (rNorm && keyNorm && (rNorm === keyNorm || rNorm.includes(keyNorm) || keyNorm.includes(rNorm))) {
+    if (rNorm && keyNorm && (rNorm === keyNorm || (params.allowTopicMatch&&(rNorm.includes(keyNorm)||keyNorm.includes(rNorm))))) {
       return { id: asString(row.id), value: asString(row.value) };
     }
   }
+  if(!params.allowTopicMatch)return undefined;
   const candToks = tokenizeTopic(params.key);
   if (candToks.size >= 2) {
     for (const row of rows) {
@@ -447,10 +456,13 @@ function processSingleExtractionJob(host: MemoryExtractorHost, jobRow: Row, now:
   const candidateKey = asString(jobRow.candidate_key);
   const sourceRef = `${sourceEventId}:${candidateKey}`;
   const triggerKind = asString(jobRow.trigger_kind, "user_correction") as ExtractionTriggerKind;
-  const scope = asString(jobRow.scope) as MemoryInfo["scope"];
+  const origin=jobRow.thread_id?memoryOrigin(host.thread,asString(jobRow.thread_id)):undefined;
+  const scope = (origin?.roomId?"room":origin&&!origin.direct?"thread":asString(jobRow.scope)) as MemoryInfo["scope"];
   const botId = asString(jobRow.bot_id);
   const threadId = jobRow.thread_id ? asString(jobRow.thread_id) : undefined;
-  const roomId = jobRow.room_id ? asString(jobRow.room_id) : undefined;
+  const roomId = origin?.roomId ?? (jobRow.room_id ? asString(jobRow.room_id) : undefined);
+  if(jobRow.thread_id&&!origin)throw Error("记忆来源会话不存在或归属无效");
+  if(scope==="room"&&!roomId)throw Error("群聊记忆缺少房间 ID");
   const payload = JSON.parse(asString(jobRow.payload_json)) as ExtractionJobPayload;
 
   return host.runTx(() => {
@@ -458,9 +470,12 @@ function processSingleExtractionJob(host: MemoryExtractorHost, jobRow: Row, now:
       "SELECT id FROM memories WHERE source = 'extraction' AND source_ref = ? LIMIT 1",
       sourceRef,
     );
-    const conflict = findConflictingAcceptedRow(host, { scope, botId, threadId, roomId, key: payload.key });
+    const conflict = findConflictingAcceptedRow(host, { scope, botId, threadId, roomId, key: payload.key,allowTopicMatch:triggerKind==="user_correction" });
     const normalizedValue = payload.value.slice(0, 4000);
-    if (!existing && triggerKind === "user_profile" && scope === "user" && conflict && conflict.value === normalizedValue) {
+    const owner=memoryScopeIdentity({scope,bot_id:botId,thread_id:threadId,room_id:roomId});
+    const duplicate=host.query<Row>("SELECT * FROM memories WHERE key=? AND value=? AND status IN ('proposed','rejected') AND archived_at IS NULL",payload.key.slice(0,100),normalizedValue).find(row=>memoryScopeIdentity(row)===owner);
+    if(!existing&&duplicate){host.sql.exec("UPDATE memory_extraction_jobs SET status='completed',resulting_memory_id=?,last_error=NULL,next_retry_at=NULL,updated_at=? WHERE id=?",asString(duplicate.id),now,asString(jobRow.id));return asString(duplicate.id);}
+    if (!existing && conflict && conflict.value === normalizedValue) {
       host.sql.exec(
         "UPDATE memory_extraction_jobs SET status = 'completed', resulting_memory_id = ?, last_error = NULL, next_retry_at = NULL, updated_at = ? WHERE id = ?",
         conflict.id,
@@ -469,9 +484,7 @@ function processSingleExtractionJob(host: MemoryExtractorHost, jobRow: Row, now:
       );
       return conflict.id;
     }
-    const targetStatus: MemoryInfo["status"] = triggerKind === "user_profile" && scope === "user" && !conflict
-      ? "accepted"
-      : "proposed";
+    const targetStatus: MemoryInfo["status"] = !conflict && payload.confidence >= 0.85 ? "accepted" : "proposed";
     const memoryId = existing ? asString(existing.id) : crypto.randomUUID();
     if (!existing) {
       host.sql.exec(

@@ -11,6 +11,7 @@ export type ModelScope = "thread" | "bot";
 
 interface ModelPickerProps {
   models: ModelOption[];
+  compact?: boolean;
   value: string;
   disabled?: boolean;
   /** 选择模型；scope 决定只写本会话覆盖，还是同时改机器人默认。 */
@@ -108,7 +109,7 @@ function usageLine(info: EngineUsageInfo | null | undefined, groupId: string): s
 }
 
 export function ModelPicker({
-  models, value, disabled, onChange, defaultModel, unavailableGroups = [],
+  models, value, compact = false, disabled, onChange, defaultModel, unavailableGroups = [],
   overridden, followLabel, onFollow, botName, botModelLabel, botModel,
   onOpenProviders, onOpenApiKeys, unavailableReason, usage, usageLoading, usageError, onLoadUsage,
   effortOptions = [], effortValue, effortCurrent, effortLoading, effortNote, effortError,
@@ -178,7 +179,7 @@ export function ModelPicker({
   }, [open]);
 
   const choose = async (model: ModelOption) => {
-    if (busy || following) return;
+    if (disabled || busy || following) return;
     if (model.id === value && scope === "thread") {
       setOpen(false);
       return;
@@ -195,7 +196,7 @@ export function ModelPicker({
   };
 
   const follow = async () => {
-    if (!onFollow || busy || following) return;
+    if (disabled || !onFollow || busy || following) return;
     setFollowing(true);
     try {
       await onFollow();
@@ -212,7 +213,7 @@ export function ModelPicker({
   const hasFollowRow = Boolean(onFollow && followLabel);
 
   return (
-    <div className="model-picker" ref={rootRef}>
+    <div className={`model-picker${compact ? " is-compact" : ""}`} ref={rootRef}>
       <button
         ref={triggerRef}
         type="button"
@@ -227,10 +228,11 @@ export function ModelPicker({
         <Sparkles size={15} />
         <span className="model-trigger-copy">
           <span className="model-trigger-label">{selectedLabel}</span>
-          {selectedSource && <span className="model-trigger-meta">{selectedSource}</span>}
-          {overridden && <span className="model-trigger-meta">本会话覆盖</span>}
+          {!compact && selectedSource && <span className="model-trigger-meta">{selectedSource}</span>}
+          {effortOptions.length > 0 && <span className="model-trigger-meta" title="点击模型按钮调整推理档位">{effortValue || effortCurrent || "默认"}</span>}
+          {!compact && overridden && <span className="model-trigger-meta">本会话覆盖</span>}
           {selectedUnavailable && <span className="model-trigger-meta model-meta-unready">不可用</span>}
-          {selected?.free && <span className="model-trigger-meta">免费</span>}
+          {!compact && selected?.free && <span className="model-trigger-meta">免费</span>}
         </span>
         <ChevronDown className={open ? "is-rotated" : ""} size={15} />
       </button>
@@ -320,6 +322,7 @@ export function ModelPicker({
               ref={searchRef}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
               placeholder="搜索模型或提供方…"
               aria-label="搜索模型"
             />

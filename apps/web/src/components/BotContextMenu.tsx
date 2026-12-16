@@ -1,4 +1,4 @@
-import { MessageSquare, MessageSquarePlus, Pencil, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { MessageSquare, MessageSquarePlus, Pencil, Pin, PinOff, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { BotInfo } from "../shared/types";
@@ -20,6 +20,8 @@ export function BotContextMenu({
   onClose,
   onNewThread,
   onOpenThreads,
+  pinnedOnRail,
+  onToggleRailPin,
   onEditBot,
   onSetupBot,
   onDeleteBot,
@@ -28,6 +30,8 @@ export function BotContextMenu({
   onClose: () => void;
   onNewThread?: (bot: BotInfo) => void;
   onOpenThreads?: (bot: BotInfo) => void;
+  pinnedOnRail?: boolean;
+  onToggleRailPin?: (bot: BotInfo) => void;
   onEditBot: (bot: BotInfo) => void;
   onSetupBot?: (bot: BotInfo) => void;
   onDeleteBot: (bot: BotInfo) => void;
@@ -119,6 +123,24 @@ export function BotContextMenu({
         >
           <MessageSquare size={14} />
           <span>打开对话列表</span>
+        </button>
+      )}
+
+      {onToggleRailPin && !bot.archivedAt && (
+        <button
+          type="button"
+          role="menuitem"
+          className="bot-context-menu-item"
+          disabled={Boolean(bot.system)}
+          title={bot.system ? "默认主控始终固定在左侧栏" : pinnedOnRail ? "移出左侧栏（群聊与搜索中仍可用）" : "固定到左侧栏常驻区"}
+          onClick={() => {
+            if (bot.system) return;
+            onClose();
+            onToggleRailPin(bot);
+          }}
+        >
+          {pinnedOnRail ? <PinOff size={14} /> : <Pin size={14} />}
+          <span>{bot.system ? "默认主控固定在侧栏" : pinnedOnRail ? "从左侧栏移出" : "固定到左侧栏"}</span>
         </button>
       )}
 

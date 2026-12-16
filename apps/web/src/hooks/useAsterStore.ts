@@ -514,6 +514,16 @@ export function useAsterStore({ notify, onResetComposerRef, onFirstBootstrapRef 
   }, [hydrateTurnsState, mergeTraces, onFirstBootstrapRef, onResetComposerRef]);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pairCode = params.get("pair")?.trim();
+    if (pairCode) {
+      params.delete("pair");
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+      window.history.replaceState(null, "", nextUrl);
+      void api.exchangeMobilePairCode(pairCode).catch(() => {}).finally(() => { void loadBootstrap(); });
+      return;
+    }
     void loadBootstrap();
   }, [loadBootstrap]);
 

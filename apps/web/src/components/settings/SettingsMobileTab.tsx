@@ -1,4 +1,4 @@
-import { Check, Copy, Database, Download, Globe, Laptop, LoaderCircle, QrCode, Smartphone, Square, Upload, Wifi } from "lucide-react";
+import { Check, Copy, Database, Download, Globe, KeyRound, Laptop, LoaderCircle, QrCode, Smartphone, Square, Upload, Wifi } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, readableError } from "../../shared/api";
 import { usePwaInstall } from "../../hooks/usePwaInstall";
@@ -7,8 +7,10 @@ import { encodeQrMatrix } from "../qrCode";
 import { SettingRow, SettingsGroup, SettingsLead, SettingsRows } from "./SettingsPrimitives";
 
 type QrSvgState =
-  | { ok: true; origin: string; viewSize: number; pathData: string }
+  | { ok: true; origin: string; payloadText: string; viewSize: number; pathData: string }
   | { ok: false; reason: string };
+
+type QrPayloadFormat = "url" | "json";
 
 function isPrivateLanHost(hostname: string): boolean {
   if (hostname === "localhost" || hostname === "127.0.0.1") return true;
@@ -39,11 +41,21 @@ function normalizeHttpsOriginInput(raw: string): { ok: true; origin: string } | 
   }
 }
 
-function buildQrSvgState(qrInput: string): QrSvgState {
+function buildQrSvgState(
+  qrInput: string,
+  pairCode?: string,
+  format: QrPayloadFormat = "url",
+  extraUrls: readonly string[] = [],
+): QrSvgState {
   const checked = normalizeHttpsOriginInput(qrInput);
   if (!checked.ok) return { ok: false, reason: checked.reason };
+  const payloadText = pairCode
+    ? format === "json"
+      ? JSON.stringify({ code: pairCode, urls: [...new Set([checked.origin, ...extraUrls])].slice(0, 4) })
+      : `${checked.origin}/?pair=${encodeURIComponent(pairCode)}`
+    : checked.origin;
   try {
-    const matrix = encodeQrMatrix(checked.origin);
+    const matrix = encodeQrMatrix(payloadText);
     const size = matrix.length;
     const quiet = 4;
     const viewSize = size + quiet * 2;
@@ -56,6 +68,7 @@ function buildQrSvgState(qrInput: string): QrSvgState {
     return {
       ok: true,
       origin: checked.origin,
+      payloadText,
       viewSize,
       pathData: parts.join(""),
     };
@@ -103,6 +116,12 @@ function MobileQrCard({
   qrState,
   copied,
   netInfo,
+  pairBusy,
+  pairRemainingSec,
+  pairError,
+  qrFormat,
+  onChangeFormat,
+  onGeneratePairCode,
   onChangeInput,
   onCopy,
 }: {
@@ -110,6 +129,12 @@ function MobileQrCard({
   qrState: QrSvgState;
   copied: boolean;
   netInfo: DesktopNetworkInfo | null;
+  pairBusy: boolean;
+  pairRemainingSec: number;
+  pairError: string;
+  qrFormat: QrPayloadFormat;
+  onChangeFormat: (format: QrPayloadFormat) => void;
+  onGeneratePairCode: () => void;
   onChangeInput: (value: string) => void;
   onCopy: () => void;
 }) {
@@ -118,21 +143,43 @@ function MobileQrCard({
       <div className="qr-pairing-box" style={{ marginTop: 0 }}>
         <div className="qr-pairing-controls">
           <label className="qr-pairing-input-label">
-            <span>HTTPS 访问域名</span>
+            <span>HTTPS 或局域网访问地址</span>
             <input
               type="url"
               value={qrInput}
               onChange={(event) => onChangeInput(event.target.value)}
-              placeholder="https://aster.your-domain.example"
+              placeholder="https://aster.your-domain.example 或 http://192.168.1.10:8787"
             />
           </label>
           <div className="qr-pairing-actions">
-            <button type="button" className="settings-inline-button" disabled={!qrState.ok} onClick={onCopy}>
-              {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "已复制" : "复制地址"}
+            <button
+              type="button"
+              className="settings-inline-button is-primary"
+              disabled={pairBusy || !qrState.ok}
+              onClick={onGeneratePairCode}
+            >
+              {pairBusy ? <LoaderCircle size={13} className="spin" /> : <KeyRound size={13} />}
+              {pairRemainingSec > 0 ? `刷新免密配对码 (${pairRemainingSec}s)` : "生成 5 分钟免密配对码"}
             </button>
+            <button type="button" className="settings-inline-button" disabled={!qrState.ok} onClick={onCopy}>
+              {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "已复制" : "复制内容"}
+            </button>
+            {pairRemainingSec > 0 && (
+              <button
+                type="button"
+                className="settings-inline-button"
+                onClick={() => onChangeFormat(qrFormat === "url" ? "json" : "url")}
+                title="切换手机相机直扫链接（URL）或原生手机 App JSON 配对载荷"
+              >
+                {qrFormat === "url" ? "模式：相机扫码链接" : "模式：App JSON 载荷"}
+              </button>
+            )}
           </div>
+          {pairError && <p className="settings-error" style={{ margin: "4px 0 0" }}>{pairError}</p>}
           <p className="settings-muted">
-            用手机浏览器扫码打开，首次访问需输入你的访问口令。
+            {pairRemainingSec > 0
+              ? `已嵌入一次性免密配对码（剩余 ${pairRemainingSec} 秒，扫码一次即自动登录并立即失效）。`
+              : "点击上方「生成 5 分钟免密配对码」后用手机扫码，可免手输访问口令直接登录。"}
           </p>
           {netInfo && netInfo.lanAddresses.length > 0 && (
             <div className="qr-lan-pills">
@@ -264,6 +311,12 @@ export function SettingsMobileTab({
   const [netInfo, setNetInfo] = useState<DesktopNetworkInfo | null>(null);
   const [qrInput, setQrInput] = useState(() => (accessOrigin.startsWith("https://") ? accessOrigin : ""));
   const [copied, setCopied] = useState(false);
+  const [pairCode, setPairCode] = useState("");
+  const [pairExpiresAt, setPairExpiresAt] = useState(0);
+  const [pairRemainingSec, setPairRemainingSec] = useState(0);
+  const [pairBusy, setPairBusy] = useState(false);
+  const [pairError, setPairError] = useState("");
+  const [qrFormat, setQrFormat] = useState<QrPayloadFormat>("url");
   const [tunnel, setTunnel] = useState<DesktopTunnelStatus | null>(null);
   const [tunnelBusy, setTunnelBusy] = useState(false);
   const [syncStatus, setSyncStatus] = useState("");
@@ -352,7 +405,50 @@ export function SettingsMobileTab({
     }
   };
 
-  const qrState = useMemo(() => buildQrSvgState(qrInput), [qrInput]);
+  useEffect(() => {
+    if (!pairExpiresAt) { setPairRemainingSec(0); return; }
+    const update = () => {
+      const left = Math.max(0, Math.ceil((pairExpiresAt - Date.now()) / 1000));
+      setPairRemainingSec(left);
+      if (left <= 0) {
+        setPairCode("");
+        setPairExpiresAt(0);
+      }
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [pairExpiresAt]);
+
+  const handleGeneratePairCode = async () => {
+    setPairBusy(true);
+    setPairError("");
+    try {
+      const res = await api.createMobilePairCode("mobile-qr");
+      setPairCode(res.code);
+      setPairExpiresAt(res.expiresAt);
+    } catch (error) {
+      setPairError(readableError(error, "生成配对码失败"));
+    } finally {
+      setPairBusy(false);
+    }
+  };
+
+  const extraUrls = useMemo(() => {
+    const out: string[] = [];
+    if (tunnel?.status === "running" && tunnel.publicUrl) out.push(tunnel.publicUrl);
+    if (netInfo?.lanAddresses?.length) {
+      let port = "";
+      try { port = new URL(netInfo.origin).port; } catch { /* ignore */ }
+      for (const ip of netInfo.lanAddresses) out.push(`http://${ip}${port ? `:${port}` : ""}`);
+    }
+    return out;
+  }, [netInfo, tunnel]);
+
+  const qrState = useMemo(
+    () => buildQrSvgState(qrInput, pairRemainingSec > 0 ? pairCode : "", qrFormat, extraUrls),
+    [qrInput, pairCode, pairRemainingSec, qrFormat, extraUrls],
+  );
   const showTunnelRow = Boolean(desktop?.mode === "local" && window.asterDesktop?.tunnel);
   const pwa = usePwaInstall();
 
@@ -410,10 +506,16 @@ export function SettingsMobileTab({
           qrState={qrState}
           copied={copied}
           netInfo={netInfo}
+          pairBusy={pairBusy}
+          pairRemainingSec={pairRemainingSec}
+          pairError={pairError}
+          qrFormat={qrFormat}
+          onChangeFormat={setQrFormat}
+          onGeneratePairCode={() => void handleGeneratePairCode()}
           onChangeInput={(value) => { setQrInput(value); setCopied(false); }}
           onCopy={() => {
             if (!qrState.ok) return;
-            void navigator.clipboard?.writeText(qrState.origin).then(() => {
+            void navigator.clipboard?.writeText(qrState.payloadText).then(() => {
               setCopied(true);
               setTimeout(() => setCopied(false), 1800);
             });

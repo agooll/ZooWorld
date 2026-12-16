@@ -108,8 +108,12 @@ export interface UsageInfo {
   outputTokens?: number;
   totalTokens?: number;
   costUsd?: number;
-  /** B2：引擎实际回报的缓存读取词元；不在上报中时省略，绝不按 0 计。 */
+  /** B2：引擎/API 实际回报的缓存读取词元；不在上报中时省略，绝不按 0 计。 */
   cachedReadTokens?: number;
+  /** API 实际回报的缓存写入词元（如 Anthropic cache_creation_input_tokens / Pi cacheWrite）。 */
+  cachedWriteTokens?: number;
+  /** API 实际回报的推理/思考词元（如 OpenAI reasoning_tokens / Gemini thoughtsTokenCount）。 */
+  reasoningTokens?: number;
 }
 
 /**

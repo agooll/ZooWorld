@@ -1,8 +1,9 @@
+import { resolvePiReasoning } from "../../../packages/protocol/src/pi-reasoning.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ApiProtocol, TurnExecutionMode } from "../../../packages/protocol/src/index.ts";
+import type { ApiProtocol, TurnExecutionMode, UsageInfo } from "../../../packages/protocol/src/index.ts";
 import { resolveModelContextWindow } from "../../../packages/protocol/src/index.ts";
 import { apiSessionHeaderRequired } from "./api-sessions.ts";
 import { anthropicApiBaseUrl, chatApiBaseUrl, geminiApiBaseUrl } from "./api-model-directory.ts";
@@ -61,6 +62,8 @@ export interface PiClientHooks {
 
 export interface PiRunResult {
   status: PiRunStatus;
+  effort?: string;
+  effortConfirmed?: boolean;
   sessionId?: string;
   stopReason?: string;
   error?: string;
@@ -68,7 +71,7 @@ export interface PiRunResult {
   promptSubmitted: boolean;
   producedOutput: boolean;
   toolEvents: number;
-  usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number; costUsd?: number };
+  usage?: UsageInfo;
 }
 
 export function buildPiSettingsJson(bashPath?: string): string {
@@ -92,6 +95,7 @@ export function buildPiSettingsJson(bashPath?: string): string {
 export interface PiTurnInput {
   turnId: string;
   prompt: string;
+  effort?: string;
   cwd: string;
   /** 会话连续性键（threadId + 连接代次）；相同键 + 相同配置复用 Pi 会话文件。 */
   sessionKey: string;
@@ -107,6 +111,8 @@ export interface PiTurnInput {
   browserControlMcp?: { command: string; args: string[]; env: Record<string, string> };
   /** 长期记忆本机 MCP（只在非只读 execute 且允许记忆工具时挂载）。 */
   asterMemoryMcp?: { command: string; args: string[]; env: Record<string, string> };
+  /** 内置高速批量探索/校验本机 MCP（受工作区沙箱与只读策略约束）。 */
+  asterFastMcp?: { command: string; args: string[]; env: Record<string, string> };
   profile: {
     profileId: string;
     label: string;
@@ -183,7 +189,7 @@ export function buildModelsConfig(input: PiTurnInput): string {
             {
               id: input.profile.modelId,
               name: input.profile.modelLabel || input.profile.modelId,
-              reasoning: false,
+              ...(resolvePiReasoning(input.profile.baseUrl, input.profile.modelId, protocol)?.modelConfig ?? { reasoning: false }),
               input: acceptsImages ? ["text", "image"] : ["text"],
               contextWindow: resolvedWindow.contextWindow,
               maxTokens: piMaxTokens,
@@ -202,6 +208,7 @@ export function buildPiAllowedTools(input: {
   hasExternalMcp: boolean;
   hasBrowserMcp: boolean;
   hasAsterMcp?: boolean;
+  hasFastMcp?: boolean;
 }): string[] {
   const tools = ["read", "write", "edit", "powershell", "grep", "find", "ls"];
   if (input.hasBash) tools.push("bash");
@@ -210,6 +217,7 @@ export function buildPiAllowedTools(input: {
   } else {
     if (input.hasBrowserMcp) tools.push("mcp__aster_browser__*");
     if (input.hasAsterMcp) tools.push("mcp__aster__*");
+    if (input.hasFastMcp) tools.push("mcp__aster_fast__*");
   }
   return tools;
 }
@@ -219,6 +227,7 @@ export function buildPiMcpFile(
   browserMcp: PiTurnInput["browserControlMcp"] | undefined,
   processEnv: NodeJS.ProcessEnv = process.env,
   asterMemoryMcp?: PiTurnInput["asterMemoryMcp"],
+  asterFastMcp?: PiTurnInput["asterFastMcp"],
 ): { mcpServers: Record<string, Record<string, unknown>> } {
   const piMcp = toPiMcpConfig(activeExternalMcps, processEnv);
   if (asterMemoryMcp) {
@@ -234,6 +243,14 @@ export function buildPiMcpFile(
       command: browserMcp.command,
       args: browserMcp.args,
       env: browserMcp.env,
+      exposure: "direct",
+    };
+  }
+  if (asterFastMcp) {
+    piMcp.mcpServers.aster_fast = {
+      command: asterFastMcp.command,
+      args: asterFastMcp.args,
+      env: asterFastMcp.env,
       exposure: "direct",
     };
   }
@@ -254,7 +271,7 @@ export function isRetryablePiError(error: string | undefined): boolean {
   return /(?:429|500|502|503|504|rate.?limit|too many|overloaded|capacity|timeout|timed out|超时|econnreset|etimedout|econnrefused|epipe|socket|network|fetch failed|提前退出|无应答|internal.*error|upstream|连接中断|temporarily)/i.test(error);
 }
 
-export function mergePiUsage<T extends { inputTokens?: number; outputTokens?: number; totalTokens?: number; costUsd?: number }>(
+export function mergePiUsage<T extends UsageInfo>(
   prev: T | undefined,
   next: T | undefined,
 ): T | undefined {
@@ -266,6 +283,9 @@ export function mergePiUsage<T extends { inputTokens?: number; outputTokens?: nu
     ...(sumOpt(prev.outputTokens, next.outputTokens) !== undefined ? { outputTokens: sumOpt(prev.outputTokens, next.outputTokens) } : {}),
     ...(sumOpt(prev.totalTokens, next.totalTokens) !== undefined ? { totalTokens: sumOpt(prev.totalTokens, next.totalTokens) } : {}),
     ...(sumOpt(prev.costUsd, next.costUsd) !== undefined ? { costUsd: sumOpt(prev.costUsd, next.costUsd) } : {}),
+    ...(sumOpt(prev.cachedReadTokens, next.cachedReadTokens) !== undefined ? { cachedReadTokens: sumOpt(prev.cachedReadTokens, next.cachedReadTokens) } : {}),
+    ...(sumOpt(prev.cachedWriteTokens, next.cachedWriteTokens) !== undefined ? { cachedWriteTokens: sumOpt(prev.cachedWriteTokens, next.cachedWriteTokens) } : {}),
+    ...(sumOpt(prev.reasoningTokens, next.reasoningTokens) !== undefined ? { reasoningTokens: sumOpt(prev.reasoningTokens, next.reasoningTokens) } : {}),
   } as T;
 }
 

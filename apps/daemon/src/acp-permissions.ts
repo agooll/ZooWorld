@@ -1,4 +1,4 @@
-import { isDocumentTool, DOCUMENT_TOOLS } from "../../../packages/protocol/src/index.ts";
+import { isDocumentTool, C_TOOL_NAMES, isValidBotName } from "../../../packages/protocol/src/index.ts";
 import type {
   ApprovalDescriptor,
   ApprovalOption,
@@ -56,9 +56,10 @@ export function buildOpenCodeLaunchEnvAndConfig(params: {
   ask?: { config: AcpRecord; env: Record<string, string> };
   engineKind: "opencode" | "generic";
   cTools?: { serverName: string; entry: Record<string, unknown>; toolNames: CToolName[] };
+  fastTools?: { serverName: string; entry: Record<string, unknown> };
   externalMcp: SanitizedExternalMcpServer[];
 }): { env: NodeJS.ProcessEnv; config: AcpRecord } {
-  const { plan, readonly, ask, engineKind, cTools, externalMcp } = params;
+  const { plan, readonly, ask, engineKind, cTools, fastTools, externalMcp } = params;
   if (ask) {
     const askAgents = ask.config.agents as AcpRecord | undefined;
     const config: AcpRecord = {
@@ -76,8 +77,12 @@ export function buildOpenCodeLaunchEnvAndConfig(params: {
 
   const rules = readonly ? READONLY_RULES : ASK_ALL_RULES;
   const externalEntries = !readonly && externalMcp.length > 0 ? toOpenCodeMcpEntries(externalMcp) : undefined;
-  const mcpServers = cTools || externalEntries
-    ? { ...(externalEntries ?? {}), ...(cTools ? { [cTools.serverName]: cTools.entry } : {}) }
+  const mcpServers = cTools || fastTools || externalEntries
+    ? {
+        ...(externalEntries ?? {}),
+        ...(fastTools ? { [fastTools.serverName]: fastTools.entry } : {}),
+        ...(cTools ? { [cTools.serverName]: cTools.entry } : {}),
+      }
     : undefined;
   const config: AcpRecord = {
     ...inline,
@@ -315,22 +320,19 @@ export function cToolNameFrom(
   if (kind === "other" && title.startsWith(prefix)) {
     return cTools.toolNames.find((tool) => tool === title.slice(prefix.length));
   }
-  for (const candidate of ["browser_control", "read_handoff", "list_bots", "manage_room", "create_bot", "ask_model", "ask_user", "check_back", "wait_until", "schedule_routine", "todo_update", ...DOCUMENT_TOOLS] as const) {
+  for (const candidate of C_TOOL_NAMES) {
     if (!cTools.toolNames.includes(candidate) || !title || title.includes(" ")) continue;
+    // Legacy memory approvals use the strict server_tool + kind=other contract.
+    if (["memory_search","memory_propose","ask_bot"].includes(candidate) && title===prefix+candidate && kind!=="other") continue;
     const aliases = new Set([
       candidate,
       `${server}_${candidate}`,
       `${server}__${candidate}`,
       `mcp__${server}__${candidate}`,
+      `${server}/${candidate}`,
+      `${server}:${candidate}`,
     ]);
-    if (
-      aliases.has(title)
-      || title.endsWith(`__${candidate}`)
-      || title.endsWith(`/${candidate}`)
-      || title.endsWith(`:${candidate}`)
-    ) {
-      return candidate;
-    }
+    if (aliases.has(title)) return candidate;
   }
   return undefined;
 }
@@ -361,7 +363,7 @@ function isValidReadHandoffInput(input: AcpRecord, keys: string[]): boolean {
 function isValidManageRoomInput(input: AcpRecord, keys: string[]): boolean {
   const allowedKeys = new Set(["action", "room", "name", "templateId", "members", "coordinator", "announcement", "autoReplies", "routingMode"]);
   if (keys.some((key) => !allowedKeys.has(key))) return false;
-  if (!["create", "rename", "set_announcement", "add_members", "remove_members", "new_topic"].includes(String(input.action))) return false;
+  if (!["create", "rename", "set_announcement", "add_members", "remove_members", "new_topic", "set_coordinator", "archive", "restore", "delete"].includes(String(input.action))) return false;
   if (input.members !== undefined && (!Array.isArray(input.members) || input.members.length === 0 || input.members.length > 20 || input.members.some((m) => typeof m !== "string" || !m.trim() || m.trim().length > 100))) return false;
   if (input.announcement !== undefined && (typeof input.announcement !== "string" || input.announcement.length > 4000)) return false;
   if (input.autoReplies !== undefined && !(typeof input.autoReplies === "number" && Number.isInteger(input.autoReplies) && input.autoReplies >= -1 && input.autoReplies <= 100)) return false;
@@ -375,11 +377,11 @@ function isValidManageRoomInput(input: AcpRecord, keys: string[]): boolean {
 function isValidCreateBotInput(input: AcpRecord, keys: string[]): boolean {
   const allowedKeys = new Set(["name", "roleDescription", "instructions", "model", "avatar"]);
   if (keys.some((key) => !allowedKeys.has(key))) return false;
-  if (typeof input.name !== "string" || !input.name.trim() || input.name.trim().length > 60) return false;
-  if (typeof input.roleDescription !== "string" || !input.roleDescription.trim() || input.roleDescription.trim().length > 240) return false;
+  if (typeof input.name !== "string" || !isValidBotName(input.name.trim())) return false;
+  if (typeof input.roleDescription !== "string" || !input.roleDescription.trim() || input.roleDescription.trim().length > 200) return false;
   if (typeof input.instructions !== "string" || !input.instructions.trim() || input.instructions.trim().length > 4000) return false;
   for (const opt of ["model", "avatar"] as const) {
-    if (input[opt] !== undefined && (typeof input[opt] !== "string" || input[opt].trim().length > 160)) return false;
+    if (input[opt] !== undefined && (typeof input[opt] !== "string" || input[opt].trim().length > (opt==="avatar"?128:160))) return false;
   }
   return true;
 }
@@ -402,6 +404,7 @@ export function cToolInputValid(tool: CToolName, input: AcpRecord): boolean {
   if (tool === "list_bots") return keys.length === 0;
   if (tool === "manage_room") return isValidManageRoomInput(input, keys);
   if (tool === "create_bot") return isValidCreateBotInput(input, keys);
+  if (tool === "delete_bot") return keys.length===1 && typeof input.target==="string" && input.target.trim().length>0 && input.target.length<=128;
   if (tool === "ask_user") {
     if (keys.some((k) => k !== "question" && k !== "options" && k !== "multiSelect" && k !== "allowCustom")) return false;
     if (typeof input.question !== "string" || !input.question.trim() || input.question.length > 1200) return false;
@@ -416,6 +419,17 @@ export function cToolInputValid(tool: CToolName, input: AcpRecord): boolean {
   }
   if (tool === "todo_update") {
     return Array.isArray(input.items);
+  }
+  if (tool === "manage_skill") {
+    const action = typeof input.action === "string" ? input.action : "";
+    if (!["list", "create", "update", "toggle", "delete"].includes(action)) return false;
+    if (action === "create") {
+      return typeof input.name === "string" && input.name.trim().length > 0 && typeof input.instructions === "string" && input.instructions.trim().length > 0;
+    }
+    if (action === "update" || action === "toggle" || action === "delete") {
+      return (typeof input.skillId === "string" && input.skillId.trim().length > 0) || (typeof input.name === "string" && input.name.trim().length > 0);
+    }
+    return true;
   }
   if (keys.some((key) => key !== "key" && key !== "value" && key !== "scope")) return false;
   if (input.scope !== undefined && !["user", "thread", "global", "room"].includes(String(input.scope))) return false;
@@ -439,12 +453,14 @@ export function cToolAuditTitle(tool: CToolName, reason: "missing_id" | "missing
     : tool === "list_bots" ? "查看伙伴与群聊"
     : tool === "manage_room" ? "创建或管理群聊"
     : tool === "create_bot" ? "创建新伙伴"
+    : tool === "delete_bot" ? "删除伙伴"
     : tool === "ask_model" ? "跨模型独立复核"
     : tool === "ask_user" ? "向用户发起选择提问"
     : tool === "check_back" ? "预约延时回查"
     : tool === "wait_until" ? "设置条件监听"
     : tool === "schedule_routine" ? "管理定时任务"
     : tool === "todo_update" ? "更新推进清单"
+    : tool === "manage_skill" ? "管理技能开关"
     : "机器人提问";
   return `${name}调用（${reason === "missing_id" ? "缺少调用标识" : "参数缺失"}，已脱敏）`;
 }
@@ -485,6 +501,7 @@ export function cToolDescriptor(tool: CToolName, input: AcpRecord): ApprovalDesc
   if (tool === "list_bots") {
     return { kind: "other", engineKind: "mcp", verified: false, reusable: false, reason: "只读查看所有可用伙伴与群聊摘要，不修改任何配置。" };
   }
+  if (tool === "delete_bot") return { kind:"other", engineKind:"mcp", verified:false, reusable:false, reason:"永久删除指定伙伴，需逐次人工确认。" };
   if (tool === "manage_room") {
     const action = typeof input.action === "string" ? input.action : "create";
     const targetName = typeof input.name === "string" ? input.name.trim() : typeof input.room === "string" ? input.room.trim() : "";
@@ -510,6 +527,12 @@ export function cToolDescriptor(tool: CToolName, input: AcpRecord): ApprovalDesc
   if (tool === "check_back" || tool === "wait_until" || tool === "todo_update" || tool === "schedule_routine") {
     return { kind: "other", engineKind: "mcp", verified: true, reusable: false, reason: `长程自治调度工具：${tool}` };
   }
+  if (tool === "manage_skill") {
+    const action = typeof input.action === "string" ? input.action : "list";
+    const name = typeof input.name === "string" ? input.name.trim().slice(0, 80) : "";
+    const scope = input.scope === "room" ? "本群独立技能" : "伙伴技能开关页";
+    return { kind: "other", engineKind: "mcp", verified: true, reusable: false, reason: `${scope} · ${action}${name ? `「${name}」` : ""}` };
+  }
   const key = typeof input.key === "string" ? input.key.trim().slice(0, 100) : "";
   const length = typeof input.value === "string" ? input.value.length : 0;
   const scope = typeof input.scope === "string" ? input.scope : "";
@@ -518,6 +541,7 @@ export function cToolDescriptor(tool: CToolName, input: AcpRecord): ApprovalDesc
 }
 
 export function cToolSummary(tool: CToolName, input?: AcpRecord): string {
+  if (tool === "delete_bot") return `永久删除伙伴「${String(input?.target ?? "").slice(0,128)}」`;
   if (tool === "ask_bot") {
     const target = typeof input?.target === "string" ? input.target.trim().slice(0, 100) : "";
     return `向 @${target || "房间成员"} 提问（每次单独确认）`;
@@ -537,6 +561,7 @@ export function cToolSummary(tool: CToolName, input?: AcpRecord): string {
   if (tool === "manage_room") {
     const action = typeof input?.action === "string" ? input.action : "create";
     const label = typeof input?.name === "string" ? input.name.trim() : typeof input?.room === "string" ? input.room.trim() : "";
+    if (action === "delete") return `群聊操作 delete「${String(input?.room ?? "").slice(0,128)}」（永久删除群与历史）`;
     return `群聊操作 ${action}${label ? `「${label.slice(0, 60)}」` : ""}`;
   }
   if (tool === "create_bot") {
@@ -556,6 +581,11 @@ export function cToolSummary(tool: CToolName, input?: AcpRecord): string {
   if (tool === "schedule_routine") return `管理定时任务 (${typeof input?.action === "string" ? input.action : "list"})`;
   if (isDocumentTool(tool)) return "处理本轮文档";
   if (tool === "todo_update") return `更新推进清单`;
+  if (tool === "manage_skill") {
+    const action = typeof input?.action === "string" ? input.action : "list";
+    const name = typeof input?.name === "string" ? input.name.trim().slice(0, 60) : "";
+    return `管理技能 (${action})${name ? `「${name}」` : ""}`;
+  }
   return tool === "memory_search" ? "搜索长期记忆（每次单独确认）" : "提议团队记忆（每次单独确认）";
 }
 
@@ -608,14 +638,15 @@ export function mergeAcpToolActivity(cache: Map<string, ToolActivity>, update: A
   return tool;
 }
 
-export function extractEffortsFrom(configs: unknown): { options: EffortOption[]; current?: string } | undefined {
+export function extractEffortsFrom(configs: unknown): { options: EffortOption[]; current?: string; configId: string } | undefined {
   if (!Array.isArray(configs)) return undefined;
   const option = configs.find((item) => item && typeof item === "object"
-    && ((item as AcpRecord).id === "effort" || (item as AcpRecord).category === "thought_level"));
+    && (["effort","reasoning_effort","reasoningEffort","thinking_level"].includes(String((item as AcpRecord).id)) || (item as AcpRecord).category === "thought_level"));
   if (!option || !Array.isArray((option as AcpRecord).options)) return undefined;
   const options = ((option as AcpRecord).options as AcpRecord[])
+    .flatMap(item => Array.isArray(item?.options) ? item.options : [item])
     .flatMap((item) => typeof item?.value === "string" ? [{ value: item.value, label: String(item.name ?? item.value) }] : []);
   if (options.length === 0) return undefined;
   const current = typeof (option as AcpRecord).currentValue === "string" ? String((option as AcpRecord).currentValue) : undefined;
-  return { options, ...(current ? { current } : {}) };
+  return { options, configId: String((option as AcpRecord).id ?? "effort"), ...(current ? { current } : {}) };
 }

@@ -223,3 +223,29 @@ test("routine completion enforces notify_mode (on_change dedupe, always, never) 
   assert.equal(h.one("SELECT consecutive_failures FROM routines WHERE id = ?", routine.id).consecutive_failures, 1);
   assert.ok(nextFlexibleRunAt("*/10 * * * *", "Asia/Shanghai", Date.now()) > Date.now());
 });
+
+test("conversational scheduling uses the shared task service, publishes state, restores one-shot times and protects running/deletion",async()=>{
+  const {executeScheduleRoutine}=await import("../src/c-tools-autonomy.ts");
+  const {scheduleAlarm}=await import("../src/routines-service.ts");
+  const h=setupRoutineTestDb(true);
+  try{
+    let reply,auto=false;
+    const ctx={...h.routinesHost,createRoutine:b=>createRoutine(h.routinesHost,b),runRoutineNow:id=>runRoutineNow(h.routinesHost,id),scheduleAlarm:()=>scheduleAlarm(h.routinesHost),syncFolderWatchers:()=>{},replyToolCall:(_id,_binding,p)=>{reply=p;},recordTrace:()=>true,approvalById:()=>({decision:"allow",auto})};
+    const call=async args=>{reply=undefined;await executeScheduleRoutine(ctx,{requestId:"test",turnId:"test",tool:"schedule_routine"},{daemonId:"test",connectionEpoch:1},{args,turn:{id:"test",model:"opencode/claude-sonnet"},approvalId:"ap",finishCall:()=>{}});return reply;};
+    const created=await call({action:"create",name:"单次回查",prompt:"检查结果",scheduleMode:"once",runAt:Date.now()+60000,timezone:"Asia/Shanghai"});
+    assert.equal(created.ok,true);const id=created.result.routine.id;
+    assert.equal(h.published.at(-1).kind,"routine.upsert");
+    assert.equal((await call({action:"pause",id})).result.routine.enabled,false);
+    const time=Date.now()+120000;
+    const resumed=await call({action:"resume",id,runAt:time});
+    assert.equal(resumed.result.routine.nextRunAt,time);
+    assert.equal(resumed.result.routine.runAt,time);
+    assert.equal(h.published.at(-1).payload.routine.id,id);
+    auto=true;assert.equal((await call({action:"delete",id})).code,"MANUAL_APPROVAL_REQUIRED");
+    auto=false;assert.equal((await call({action:"run_now",id})).ok,true);
+    assert.equal((await call({action:"delete",id})).code,"ROUTINE_BUSY");
+    h.sql.exec("UPDATE routines SET status='waiting',pending_turn_id=NULL WHERE id=?",id);
+    assert.equal((await call({action:"delete",id})).ok,true);
+    assert.equal(h.published.at(-1).kind,"routine.deleted");
+  }finally{h.db.close();}
+});

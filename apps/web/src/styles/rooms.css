@@ -1388,13 +1388,89 @@
 .skill-card-copy small { font-size: 0.74rem; color: var(--muted); line-height: 1.4; }
 .skill-card-controls { display: flex; align-items: center; gap: 6px; flex: none; }
 .skills-actions-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.custom-skill-form { display: grid; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
-.custom-skill-form label { display: grid; gap: 4px; font-size: 0.78rem; color: var(--text-soft); }
-.discovered-skills-box { display: grid; gap: 6px; padding: 10px; border-radius: 10px; border: 1px dashed var(--border-strong); }
+.skills-notice-banner {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+  color: var(--text);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+.custom-skill-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
+.custom-skill-form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: 0.78rem; color: var(--text-soft); }
+.skill-pack-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 11px;
+  border-radius: 11px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.skill-pack-panel.is-dragging {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface));
+}
+.skill-pack-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.skill-pack-head strong { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; }
+.skill-pack-desc { margin: 0; font-size: 0.75rem; color: var(--muted); line-height: 1.45; }
+.skill-pack-pickers { display: flex; flex-wrap: wrap; gap: 8px; }
+.skill-pack-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+.skill-pack-preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.76rem; color: var(--text-soft); }
+.skill-pack-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.skill-pack-check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--text-soft); cursor: pointer; }
+.skill-pack-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; max-height: 220px; overflow: auto; }
+.skill-pack-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-hover);
+  cursor: pointer;
+}
+.skill-pack-row.is-checked {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: var(--surface);
+}
+.skill-pack-row input[type="checkbox"] { margin-top: 2px; flex: none; }
+.skill-pack-row-copy { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.skill-pack-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.skill-pack-row-head strong { font-size: 0.8rem; }
+.skill-pack-row-copy small { font-size: 0.72rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-pack-warnings { margin: 0; font-size: 0.72rem; color: #b45309; line-height: 1.4; }
+.discovered-skills-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; border-radius: 10px; border: 1px dashed var(--border-strong); }
+.discovered-skills-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .discovered-skills-title { display: flex; align-items: center; gap: 5px; font-size: 0.76rem; font-weight: 600; color: var(--text-soft); }
-.discovered-skills-list { display: grid; gap: 6px; max-height: 180px; overflow: auto; }
+.discovered-skills-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+.discovered-skills-search input {
+  flex: 1 1 0%;
+  width: 0;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.76rem;
+  outline: none;
+}
+.discovered-skills-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: 240px; overflow: auto; }
 .discovered-skill-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.78rem; }
-.discovered-skill-row small { display: block; color: var(--muted); font-size: 0.72rem; }
+.discovered-skill-copy { flex: 1; min-width: 0; }
+.discovered-skill-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.discovered-skill-row small { display: block; color: var(--muted); font-size: 0.72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .room-saved-plans-list, .room-connectors-list, .room-memories-list { display: grid; gap: 8px; }
 .room-saved-plan-row, .room-memory-row {

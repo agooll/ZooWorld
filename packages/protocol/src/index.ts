@@ -81,6 +81,7 @@ export * from "./bundle-md.ts";
 export * from "./bot-avatar.ts";
 export * from "./context-window.ts";
 export * from "./agent-extras.ts";
+export * from "./dlp.ts";
 import type { ChannelBridgeInfo } from "./channels.ts";
 
 // 健康协议版本/能力由 packages/protocol/health-contract.mjs 单一维护，桌面入口与 Worker 共用。

@@ -42,8 +42,8 @@ export function EffortPicker({ options, value, current, disabled, loading, note,
       </span>
     );
   }
-  const selected = value && options.some((option) => option.value === value) ? value : "";
-  const effective = current && options.some((option) => option.value === current) ? current : selected;
+  const selected = value && value !== "default" && options.some((option) => option.value === value) ? value : "";
+  const effective = current && options.some((option) => option.value === current) ? current : undefined;
   // 自绘列表：原生 option 弹层配色不受控，用户看到白底浅字。
   // “提供方默认”始终映射为空字符串，由上层转换成 null，不能把 "default" 当成用户选择。
   return (
@@ -56,8 +56,12 @@ export function EffortPicker({ options, value, current, disabled, loading, note,
       disabled={disabled}
       icon={<Gauge size={14} />}
       options={[
-        { value: "", label: effective ? `提供方默认（${effective}）` : "提供方默认" },
-        ...options.map((option) => ({ value: option.value, label: option.label, hint: option.label === option.value ? undefined : option.value })),
+        { value: "", label: effective && effective !== "default" ? `默认（${effective}）` : "默认" },
+        ...options.filter(option => option.value !== "default").map((option) => ({
+          value: option.value,
+          label: option.label,
+          hint: option.label.trim().toLowerCase() === option.value.trim().toLowerCase() ? undefined : option.value,
+        })),
       ]}
       onChange={(next) => onChange(next || null)}
     />

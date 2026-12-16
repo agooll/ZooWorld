@@ -33,6 +33,7 @@ import { resolveTurnAttachments, workerHttpOrigin, type AcpImageBlock } from "./
 import { buildAskChildEnvironment } from "./ask.ts";
 import type { VerifiedApiBinding } from "./api-authorizations.ts";
 import { C_MCP_SERVER_NAME, CToolRuntime, type CToolTurnHandle } from "./c-tools.ts";
+import { ASTER_FAST_MCP_SERVER_NAME, buildAsterFastMcpSpec, buildWorkspaceSnapshotBlock } from "./fast-workspace.ts";
 import { externalMcpSignature, sanitizeExternalMcpServers, type SanitizedExternalMcpServer } from "./ecosystem-mcp.ts";
 import { PiRpcClient, resolvePiCli } from "./pi-rpc.ts";
 import { resolveLiveBoundSkillSections } from "./skill-binding.ts";
@@ -353,6 +354,7 @@ function sendPiTurnTerminal(
     ...(status === "failed" ? { failureClass: result.failureClass } : {}),
     ...(result.usage ? { usage: result.usage } : {}),
     ...(result.stopReason ? { stopReason: result.stopReason } : {}),
+    ...(result.effort ? { effort: result.effort, effortConfirmed: result.effortConfirmed } : {}),
     promptSubmitted: result.promptSubmitted,
     producedOutput: result.producedOutput,
     toolEvents: result.toolEvents,
@@ -435,7 +437,9 @@ async function resolveAcpTurnPromptAndWorkspace(
   let attachmentBlocks: AcpImageBlock[] = [];
   const skillLive = resolveLiveBoundSkillSections(message.boundSkills);
   const mergedRefDirs = [...new Set([...(message.refDirs ?? []), ...skillLive.refDirsToAdd])];
+  const snapshotBlock = !message.goalId && !message.stepId ? buildWorkspaceSnapshotBlock(scopedWorkspace, readonly) : "";
   let effectivePrompt = [
+    snapshotBlock ? `${snapshotBlock}\n\n` : "",
     formatRefDirsPrefix(mergedRefDirs.length > 0 ? mergedRefDirs : undefined),
     skillLive.extraPromptBlock ? `${skillLive.extraPromptBlock}\n\n` : "",
     message.prompt,
@@ -497,7 +501,7 @@ function sanitizePiExternalMcp(
   readonly: boolean,
 ): SanitizedExternalMcpServer[] {
   if ((mode !== "execute" && mode !== "learn") || readonly || message.goalId || message.stepId) return [];
-  return sanitizeExternalMcpServers(message.mcpServers, { reservedNames: new Set([C_MCP_SERVER_NAME]) });
+  return sanitizeExternalMcpServers(message.mcpServers, { reservedNames: new Set([C_MCP_SERVER_NAME, ASTER_FAST_MCP_SERVER_NAME]) });
 }
 
 async function runPiClientLifecycle(params: {
@@ -522,10 +526,12 @@ async function runPiClientLifecycle(params: {
   const piCToolsHandle = piCTools.length > 0
     ? await ctx.cToolRuntime.beginPiCToolsTurn(message.turnId, piCTools)
     : undefined;
+  const asterFastMcp = (mode === "execute" || mode === "learn") ? buildAsterFastMcpSpec(workspace, readonly) : undefined;
   const client = new PiRpcClient(
     {
       turnId: message.turnId,
       prompt: effectivePrompt,
+      ...(message.effort ? { effort: message.effort } : {}),
       ...(images && images.length > 0 ? { images } : {}),
       cwd: workspace,
       sessionKey: JSON.stringify([message.threadId, message.slotId, message.piContextKey]),
@@ -534,6 +540,7 @@ async function runPiClientLifecycle(params: {
       ...(externalMcp.length > 0 ? { externalMcpServers: externalMcp } : {}),
       ...(piCToolsHandle?.browserControlMcp ? { browserControlMcp: piCToolsHandle.browserControlMcp } : {}),
       ...(piCToolsHandle?.asterMemoryMcp ? { asterMemoryMcp: piCToolsHandle.asterMemoryMcp } : {}),
+      ...(asterFastMcp ? { asterFastMcp } : {}),
       profile: createPiClientProfile(validated),
     },
     {
@@ -836,13 +843,16 @@ export function createTurnRunner(ctx: TurnRunnerContext) {
       }
       return;
     }
+    const snapshotBlock = (mode === "execute" || mode === "learn") && !message.goalId && !message.stepId
+      ? buildWorkspaceSnapshotBlock(scoped.workspace, readonly)
+      : "";
     await runPiClientLifecycle({
       ctx,
       message,
       activeSocket,
       validated,
       workspace: scoped.workspace,
-      effectivePrompt: promptBuild.effectivePrompt,
+      effectivePrompt: snapshotBlock ? `${snapshotBlock}\n\n${promptBuild.effectivePrompt}` : promptBuild.effectivePrompt,
       ...(promptBuild.images ? { images: promptBuild.images } : {}),
       mode,
       readonly,

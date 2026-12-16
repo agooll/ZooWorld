@@ -45,6 +45,14 @@ export async function authorizeDaemon(request: Request, env: AuthEnv): Promise<b
   return timingSafeEqual(header.slice("Bearer ".length), env.DAEMON_TOKEN);
 }
 
+export async function buildSessionCookieHeader(request: Request, env: AuthEnv): Promise<string | null> {
+  if (!env.USER_TOKEN || env.USER_TOKEN.length < 32) return null;
+  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  const expires = String(Date.now() + 7 * 86400000);
+  const signature = encode(await crypto.subtle.sign("HMAC", await key(env.USER_TOKEN), new TextEncoder().encode(expires)));
+  return `aster_session=${expires}.${signature}; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800${secure}`;
+}
+
 export async function session(request: Request, env: AuthEnv): Promise<Response> {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
   if (request.method === "DELETE") return Response.json({ ok: true }, { headers: { "set-cookie": `aster_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}` } });
@@ -52,9 +60,9 @@ export async function session(request: Request, env: AuthEnv): Promise<Response>
   let token: unknown;
   try { token = (await request.json() as { token?: unknown }).token; } catch { return Response.json({ error: "无效登录请求" }, { status: 400 }); }
   if (!env.USER_TOKEN || env.USER_TOKEN.length < 32 || token !== env.USER_TOKEN) return Response.json({ error: "访问口令不正确或尚未配置" }, { status: 401 });
-  const expires = String(Date.now() + 7 * 86400000);
-  const signature = encode(await crypto.subtle.sign("HMAC", await key(env.USER_TOKEN), new TextEncoder().encode(expires)));
-  return Response.json({ ok: true }, { headers: { "set-cookie": `aster_session=${expires}.${signature}; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800${secure}`, "cache-control": "no-store" } });
+  const cookieHeader = await buildSessionCookieHeader(request, env);
+  if (!cookieHeader) return Response.json({ error: "访问口令不正确或尚未配置" }, { status: 401 });
+  return Response.json({ ok: true }, { headers: { "set-cookie": cookieHeader, "cache-control": "no-store" } });
 }
 
 export function validOrigin(request: Request, env: AuthEnv): boolean {

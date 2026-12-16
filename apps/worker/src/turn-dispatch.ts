@@ -475,7 +475,7 @@ export function dispatchQueuedTurnRow(
     hasBrowserControl: cToolNames.includes("browser_control"),
     hasMemoryTools: cToolNames.includes("memory_search") || cToolNames.includes("memory_propose"),
     hasDocumentTools: cToolNames.includes("document_create"),
-    hasTeamTools: cToolNames.includes("list_bots") || cToolNames.includes("manage_room") || cToolNames.includes("create_bot") || cToolNames.includes("ask_model"),
+    hasTeamTools: cToolNames.includes("list_bots") || cToolNames.includes("manage_room") || cToolNames.includes("create_bot") || cToolNames.includes("delete_bot") || cToolNames.includes("ask_model"),
     hasReadHandoffTool: cToolNames.includes("read_handoff"),
     toolCount: cToolNames.length + mcpCount,
   });
@@ -1134,7 +1134,7 @@ export function createTurn(host: TurnHost, threadId: string, text: string, optio
     hasBrowserControl: cToolNames.includes("browser_control"),
     hasMemoryTools: cToolNames.includes("memory_search") || cToolNames.includes("memory_propose"),
     hasDocumentTools: cToolNames.includes("document_create"),
-    hasTeamTools: cToolNames.includes("list_bots") || cToolNames.includes("manage_room") || cToolNames.includes("create_bot") || cToolNames.includes("ask_model"),
+    hasTeamTools: cToolNames.includes("list_bots") || cToolNames.includes("manage_room") || cToolNames.includes("create_bot") || cToolNames.includes("delete_bot") || cToolNames.includes("ask_model"),
     hasReadHandoffTool: cToolNames.includes("read_handoff"),
     toolCount: cToolNames.length + directMcpCount,
     ...(options.memorySelection ? { memorySelection: options.memorySelection } : {}),

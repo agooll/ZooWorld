@@ -15,7 +15,8 @@ import type {
   ServerEvent,
   ThreadInfo,
 } from "../../../packages/protocol/src/index.ts";
-import { asNumber, asString, jsonResponse, type Row } from "./do-utils.ts";
+import { ACTIVE_TURNS, asNumber, asString, jsonResponse, type Row } from "./do-utils.ts";
+import { cancelBotWakeups } from "./autonomy-service.ts";
 import { parseBotSettings, type BotSettingsPayload } from "./room-settings.ts";
 
 export interface BotStoreHost {
@@ -202,6 +203,8 @@ export function deleteBot(host: BotStoreHost, botId: string): Response {
     botId,
   );
   if (thread) return jsonResponse({ error: "该机器人仍绑定会话，请先删除或改绑会话", code: "BOT_IN_USE" }, 409);
+  if(host.one<Row>(`SELECT id FROM turns WHERE bot_id=? AND status IN (${ACTIVE_TURNS.map(()=>"?").join(",")}) LIMIT 1`,botId,...ACTIVE_TURNS))return jsonResponse({error:"该伙伴仍有进行中的执行，请先结束或停止任务",code:"BOT_BUSY"},409);
+  if(host.one<Row>("SELECT g.id FROM goals g WHERE g.status NOT IN ('completed','failed','cancelled') AND (g.owner_bot_id=? OR EXISTS(SELECT 1 FROM goal_steps gs WHERE gs.goal_id=g.id AND gs.owner_bot_id=? AND gs.status NOT IN ('completed','skipped','cancelled'))) LIMIT 1",botId,botId))return jsonResponse({error:"该伙伴仍负责未结束的目标任务，请先完成或重新分配",code:"BOT_IN_USE"},409);
   // 若房间曾经更换过协调者，其旧房间话题 threads.bot_id 可能仍指向前任协调者；删除前任前重绑到房间当前协调者。
   host.sql.exec(
     `UPDATE threads
@@ -215,7 +218,13 @@ export function deleteBot(host: BotStoreHost, botId: string): Response {
   }
   host.sql.exec("DELETE FROM room_bot_session_messages WHERE bot_id = ?", botId);
   host.sql.exec("DELETE FROM room_bot_sessions WHERE bot_id = ?", botId);
+  const affectedRooms=host.query<Row>("SELECT DISTINCT room_id FROM room_members WHERE bot_id=?",botId).map(row=>asString(row.room_id));
+  cancelBotWakeups(host,botId);
   host.sql.exec("DELETE FROM room_members WHERE bot_id = ?", botId);
+  for(const id of affectedRooms){
+    host.sql.exec("UPDATE rooms SET version=version+1,updated_at=? WHERE id=?",Date.now(),id);
+    const updated=host.room(id);if(updated)host.publish("room.upsert",{room:updated});
+  }
   host.sql.exec("DELETE FROM approval_grants WHERE bot_id = ?", botId);
   host.sql.exec("DELETE FROM bots WHERE id = ?", botId);
   host.publish("bot.deleted", { botId });

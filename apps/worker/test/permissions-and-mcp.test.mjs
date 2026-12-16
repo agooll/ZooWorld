@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { DEFAULT_GLOBAL_PERMISSIONS, probeSha256Hex, stableStringify } from "../../../packages/protocol/src/index.ts";
+import { deleteBot } from "../src/bots-store.ts";
 import { handleCToolCall } from "../src/c-tools-handler.ts";
 import { classifyApprovalCategory, evaluateApprovalPolicy } from "../src/permissions-policy.ts";
-import { createRoom, createRoomTopic, updateRoomSettings } from "../src/room-commands.ts";
-import { addRoomMember, removeRoomMember } from "../src/room-members.ts";
+import { createRoom, createRoomTopic, updateRoomSettings, deleteRoom } from "../src/room-commands.ts";
+import { addRoomMember, removeRoomMember, changeRoomCoordinator } from "../src/room-members.ts";
 import { isRoomMember, listRooms, roomById, roomMemberRows } from "../src/room-queries.ts";
 import { migratePersonalAgentSchema } from "../src/schema.ts";
 import { buildTurnExecutionPayload } from "../src/turn-context.ts";
@@ -170,7 +171,7 @@ test("resolveTurnCTools enables browser_control across OpenCode, Multi-ACP, and 
 
   assert.deepEqual(
     resolveTurnCTools(host, directThread, bot, "execute", false, "opencode/model", false, undefined).cToolNames,
-    ["memory_search", "memory_propose", "ask_model", "browser_control", "list_bots", "manage_room", "create_bot", "ask_user", "check_back", "wait_until", "todo_update", "document_read", "document_create", "document_edit", "document_convert", "document_ocr", "document_export", "schedule_routine"],
+    ["memory_search", "memory_propose", "ask_model", "browser_control", "list_bots", "manage_room", "create_bot", "delete_bot", "ask_user", "check_back", "wait_until", "todo_update", "manage_skill", "document_read", "document_create", "document_edit", "document_convert", "document_ocr", "document_export", "schedule_routine"],
   );
   assert.deepEqual(
     resolveTurnCTools(host, directThread, bot, "execute", false, "acp:claude/sonnet", false, undefined).cToolNames,
@@ -178,7 +179,7 @@ test("resolveTurnCTools enables browser_control across OpenCode, Multi-ACP, and 
   );
   assert.deepEqual(
     resolveTurnCTools(host, directThread, bot, "execute", false, "pi:openai/gpt-4o", false, undefined).cToolNames,
-    ["memory_search", "memory_propose", "ask_model", "browser_control", "list_bots", "manage_room", "create_bot", "ask_user", "check_back", "wait_until", "todo_update", "document_read", "document_create", "document_edit", "document_convert", "document_ocr", "document_export", "schedule_routine"],
+    ["memory_search", "memory_propose", "ask_model", "browser_control", "list_bots", "manage_room", "create_bot", "delete_bot", "ask_user", "check_back", "wait_until", "todo_update", "manage_skill", "document_read", "document_create", "document_edit", "document_convert", "document_ocr", "document_export", "schedule_routine"],
   );
   assert.deepEqual(
     resolveTurnCTools(host, roomThread, bot, "execute", false, "acp:codex/o3", false, room).cToolNames,
@@ -238,7 +239,7 @@ test("buildTurnExecutionPayload injects browser capability hint only in execute 
   assert.match(withHint.prompt, /\[已开通工具能力 · 受控浏览器\]/);
   assert.match(withHint.prompt, /\[已开通工具能力 · 长期记忆\]/);
   assert.match(withHint.prompt, /\[已开通工具能力 · 对话建群与团队编排\]/);
-  assert.match(withHint.prompt, /scope="user"/);
+  assert.match(withHint.prompt, /scope=user/);
 
   const planMode = buildTurnExecutionPayload(host, {
     thread,
@@ -289,7 +290,7 @@ test("handleCToolCall supports conversational list_bots & manage_room (create + 
   sql.exec("INSERT INTO bots(id, name, instructions, model, role_description, created_at) VALUES ('b-orion', 'Orion', '', 'pi:p1/deepseek', '全栈开发', ?)", now);
   sql.exec("INSERT INTO bots(id, name, instructions, model, role_description, created_at) VALUES ('b-rigel', 'Rigel', '', 'pi:p1/deepseek', '测试验证', ?)", now);
   sql.exec("INSERT INTO threads(id, bot_id, title, model, kind, created_at, updated_at) VALUES ('th-main', 'b-main', '主对话', 'pi:p1/deepseek', 'direct', ?, ?)", now, now);
-  sql.exec("INSERT INTO turns(id, thread_id, bot_id, status, model, mode, daemon_id, daemon_generation, connection_epoch, session_id, c_tools_json, created_at) VALUES ('turn-main', 'th-main', 'b-main', 'running', 'pi:p1/deepseek', 'execute', 'd1', 1, 1, 'ses-1', ?, ?)", JSON.stringify(["list_bots", "manage_room"]), now);
+  sql.exec("INSERT INTO turns(id, thread_id, bot_id, status, model, mode, daemon_id, daemon_generation, connection_epoch, session_id, c_tools_json, created_at) VALUES ('turn-main', 'th-main', 'b-main', 'running', 'pi:p1/deepseek', 'execute', 'd1', 1, 1, 'ses-1', ?, ?)", JSON.stringify(["list_bots", "manage_room","delete_bot","create_bot"]), now);
 
   const botFromRow = (r) => ({ id: r.id, name: r.name, instructions: r.instructions, model: r.model, system: r.id === "b-main", roleDescription: r.role_description, createdAt: r.created_at, updatedAt: r.created_at });
   const threadFromRow = (id) => {
@@ -324,7 +325,7 @@ test("handleCToolCall supports conversational list_bots & manage_room (create + 
     publish: (k, p) => published.push({ k, p }),
     thread: threadFromRow,
     goal: () => undefined,
-    availableModels: () => [],
+    availableModels: () => [{id:"pi:p1/deepseek"}],
     sendToDaemon: () => true,
     finishTurn: () => {},
     cancelBotTasksForTarget: () => {},
@@ -342,7 +343,7 @@ test("handleCToolCall supports conversational list_bots & manage_room (create + 
     cToolNamesForRow: (r) => JSON.parse(r.c_tools_json),
     isRoomMember: (rId, bId) => isRoomMember(roomQueryHost, rId, bId),
     roomMemberRows: (rId) => roomMemberRows(roomQueryHost, rId),
-    approvalById: () => undefined,
+    approvalById: (id) => {const r=one("SELECT * FROM approvals WHERE id=?",id);return r?{decision:r.decision,auto:r.auto===1}:undefined;},
     memoriesForThread: () => [],
     memory: () => undefined,
     botTaskByChildTurn: () => undefined,
@@ -355,6 +356,11 @@ test("handleCToolCall supports conversational list_bots & manage_room (create + 
     createRoomTopic: (id, b) => createRoomTopic(roomCommandHost, id, b),
     addRoomMember: (id, b) => addRoomMember(roomMemberHost, id, b),
     removeRoomMember: (rId, bId) => removeRoomMember(roomMemberHost, rId, bId),
+    changeRoomCoordinator:(id,b)=>changeRoomCoordinator(roomMemberHost,id,b),
+    deleteRoom:id=>deleteRoom(roomCommandHost,id),
+    deleteBot:id=>deleteBot({...roomCommandHost,metaGet,cancelBotTasksForTarget:()=>{}},id),
+    availableModels:()=>[{id:"pi:p1/deepseek",label:"DeepSeek"},{id:"pi:p2/deepseek",label:"DeepSeek"}],
+    createBot:()=>{throw Error("Invalid model must be rejected before createBot");},
     engine: roomCommandHost.engine,
     daemonStatus: () => ({ online: true, count: 1 }),
     replyToolCall: (reqId, _b, payload) => replies.push({ reqId, payload }),
@@ -365,12 +371,13 @@ test("handleCToolCall supports conversational list_bots & manage_room (create + 
     scheduleAlarm: async () => {},
   };
 
-  const approveAndCall = async (reqId, threadId, turnId, tool, args) => {
+  const approveAndCall = async (reqId, threadId, turnId, tool, args, auto=false) => {
     const digest = probeSha256Hex(stableStringify(args));
     sql.exec(
       "INSERT INTO approvals(id, thread_id, turn_id, tool, summary, options_json, status, decision, args_digest, daemon_id, daemon_generation, version, created_at) VALUES (?, ?, ?, ?, ?, '[]', 'allowed', 'allow', ?, 'd1', 1, 1, ?)",
       `ap-${reqId}`, threadId, turnId, tool, tool, digest, now,
     );
+    if(auto)sql.exec("UPDATE approvals SET auto=1 WHERE id=?",`ap-${reqId}`);
     handleCToolCall(ctx, { type: "tool.call", requestId: reqId, turnId, sessionId: "ses-1", tool, args }, { daemonId: "d1", connectionEpoch: 1 });
     await new Promise((r) => setTimeout(r, 15));
     return replies.find((item) => item.reqId === reqId);
@@ -412,4 +419,37 @@ test("handleCToolCall supports conversational list_bots & manage_room (create + 
   });
   assert.equal(nestedRes?.payload.ok, false);
   assert.equal(nestedRes?.payload.code, "DIRECT_CHAT_ONLY");
+  sql.exec("UPDATE turns SET status='completed' WHERE id='turn-room'");
+  const before=roomById(roomQueryHost,roomId);
+  const refused=await approveAndCall("req-batch","th-main","turn-main","manage_room",{action:"remove_members",room:roomId,members:["Rigel","Orion"]});
+  assert.equal(refused.payload.code,"COORDINATOR_REQUIRED");
+  assert.equal(roomById(roomQueryHost,roomId).members.filter(x=>!x.removedAt).length,2);
+  const transfer=await approveAndCall("req-transfer","th-main","turn-main","manage_room",{action:"set_coordinator",room:roomId,coordinator:"Rigel"});
+  assert.equal(transfer.payload.ok,true);
+  assert.equal(roomById(roomQueryHost,roomId).coordinatorBotId,"b-rigel");
+  const remove=await approveAndCall("req-remove","th-main","turn-main","manage_room",{action:"remove_members",room:roomId,members:["Orion"]});
+  assert.equal(remove.payload.ok,true);
+  const autoDelete=await approveAndCall("req-auto-room","th-main","turn-main","manage_room",{action:"delete",room:roomId},true);
+  assert.equal(autoDelete.payload.code,"MANUAL_APPROVAL_REQUIRED");
+  assert.ok(roomById(roomQueryHost,roomId));
+  sql.exec("INSERT INTO check_backs(id,thread_id,room_id,bot_id,fire_at,reason,prompt,created_at) VALUES ('pending-room-wake',?,?,'b-rigel',?,'check','test',?)",roomThreadId,roomId,Date.now()+3600000,now);
+  sql.exec("INSERT INTO thread_todos(id,thread_id,items_json,updated_at) VALUES ('room-todo',?,'[]',?)",roomThreadId,now);
+  const removeRoom=await approveAndCall("req-remove-room","th-main","turn-main","manage_room",{action:"delete",room:roomId});
+  assert.equal(removeRoom.payload.ok,true);
+  assert.equal(roomById(roomQueryHost,roomId),undefined);
+  assert.equal(one("SELECT id FROM check_backs WHERE id='pending-room-wake'"),undefined);
+  assert.equal(one("SELECT id FROM thread_todos WHERE id='room-todo'"),undefined);
+  const autoBot=await approveAndCall("req-auto-bot","th-main","turn-main","delete_bot",{target:"Rigel"},true);
+  assert.equal(autoBot.payload.code,"MANUAL_APPROVAL_REQUIRED");
+  const removeBot=await approveAndCall("req-remove-bot","th-main","turn-main","delete_bot",{target:"Rigel"});
+  assert.equal(removeBot.payload.ok,true);
+  assert.equal(roomQueryHost.botById("b-rigel"),undefined);
+  const protect=await approveAndCall("req-protect","th-main","turn-main","delete_bot",{target:"b-main"});
+  assert.equal(protect.payload.code,"BOT_SYSTEM_PROTECTED");
+  const invalidModel=await approveAndCall("req-invalid-model","th-main","turn-main","create_bot",{name:"ValidName",roleDescription:"test",instructions:"test",model:"missing-model"});
+  assert.equal(invalidModel.payload.code,"MODEL_NOT_FOUND");
+  const ambiguous=await approveAndCall("req-ambiguous-model","th-main","turn-main","create_bot",{name:"ValidName",roleDescription:"test",instructions:"test",model:"DeepSeek"});
+  assert.equal(ambiguous.payload.code,"MODEL_AMBIGUOUS");
+  assert.equal(evaluateApprovalPolicy({tool:"delete_bot",cTool:"delete_bot",summary:"永久删除伙伴",approvalMode:"full"}).action,"ask");
+  assert.equal(evaluateApprovalPolicy({tool:"manage_room",cTool:"manage_room",summary:"群聊操作 delete「测试」",approvalMode:"full"}).action,"ask");
 });

@@ -135,18 +135,20 @@ function hasIdentityArgument(args: Record<string, unknown>): string | undefined 
 function toolTitle(tool: CToolName): string {
   if (isDocumentTool(tool)) return documentTitles[tool];
   return tool === "memory_search" ? "记忆搜索"
-    : tool === "memory_propose" ? "记忆提议"
+    : tool === "memory_propose" ? "记忆保存"
     : tool === "browser_control" ? "受控浏览器"
     : tool === "read_handoff" ? "分段读取群交接"
     : tool === "list_bots" ? "查看伙伴与群聊"
     : tool === "manage_room" ? "创建或管理群聊"
     : tool === "create_bot" ? "创建新伙伴"
+    : tool === "delete_bot" ? "删除伙伴"
     : tool === "ask_model" ? "跨模型独立复核"
     : tool === "ask_user" ? "向用户提问"
     : tool === "check_back" ? "预约延时回查"
     : tool === "wait_until" ? "条件监听"
     : tool === "schedule_routine" ? "定时任务管理"
     : tool === "todo_update" ? "推进清单"
+    : tool === "manage_skill" ? "技能管理"
     : "机器人提问";
 }
 
@@ -163,7 +165,7 @@ function toolEventOutput(tool: CToolName, result: unknown): string {
   if (tool === "manage_room") {
     return typeof record.summary === "string" && record.summary ? record.summary.slice(0, 160) : "群聊设置已更新";
   }
-  if (tool === "create_bot") {
+  if (tool === "create_bot" || tool === "delete_bot") {
     return typeof record.summary === "string" && record.summary ? record.summary.slice(0, 160) : toolTitle(tool);
   }
   if (tool === "ask_model") {
@@ -179,6 +181,7 @@ function toolEventOutput(tool: CToolName, result: unknown): string {
   if (tool === "wait_until") return record.cancelled ? `已取消条件监听 ${String(record.cancelled)}` : "已启动零 Token 条件监听";
   if (tool === "schedule_routine") return typeof record.name === "string" ? `定时任务：${record.name}` : "定时任务已更新";
   if (tool === "todo_update") return `已更新 ${typeof record.count === "number" ? record.count : 0} 条推进清单`;
+  if (tool === "manage_skill") return typeof record.summary === "string" && record.summary ? record.summary.slice(0, 160) : "技能配置已更新";
   if (tool === "browser_control") {
     const action = typeof record.action === "string" ? record.action : "操作";
     const title = typeof record.title === "string" && record.title ? `「${record.title.slice(0, 60)}」` : "";

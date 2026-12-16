@@ -1,4 +1,5 @@
-import { isDocumentTool } from "../../../packages/protocol/src/index.ts";
+import { configurePiEffort } from "./pi-reasoning.ts";
+import { isPiSupportedCTool } from "../../../packages/protocol/src/index.ts";
 ﻿// Pi RPC 执行器：由 daemon 启动 @earendil-works/pi-coding-agent，
 // 复用本机已验证的 API 绑定（Key / Base URL / Model），把 Pi 的工具循环
 // 映射成 Aster 的 turn.event / tool.upsert / approval.request 协议。
@@ -32,6 +33,7 @@ import { cToolDescriptor, cToolSummary } from "./acp-permissions.ts";
 import { terminateChildTree } from "./process.ts";
 import { waitSettledWithWatchdog } from "./process-watchdog.ts";
 import { trimOversizedToolOutput } from "./tool-output-trim.ts";
+import { extractApiUsage } from "./api-usage.ts";
 import { verifyScriptHashUnchanged } from "./script-guard.ts";
 import {
   buildModelsConfig,
@@ -362,9 +364,10 @@ export class PiRpcClient {
     const isToolMode = !this.input.mode || this.input.mode === "execute" || this.input.mode === "learn";
     const asterMemoryMcp = isToolMode && !this.input.readonly ? this.input.asterMemoryMcp : undefined;
     const browserMcp = isToolMode && !this.input.readonly ? this.input.browserControlMcp : undefined;
+    const fastMcp = isToolMode ? this.input.asterFastMcp : undefined;
     const mcpJsonPath = join(this.agentDir, "mcp.json");
-    if (activeExternalMcps.length > 0 || browserMcp || asterMemoryMcp) {
-      const piMcp = buildPiMcpFile(activeExternalMcps, browserMcp, process.env, asterMemoryMcp);
+    if (activeExternalMcps.length > 0 || browserMcp || asterMemoryMcp || fastMcp) {
+      const piMcp = buildPiMcpFile(activeExternalMcps, browserMcp, process.env, asterMemoryMcp, fastMcp);
       writeFileSync(mcpJsonPath, JSON.stringify(piMcp, null, 2), "utf8");
     } else if (existsSync(mcpJsonPath)) {
       unlinkSync(mcpJsonPath);
@@ -381,9 +384,10 @@ export class PiRpcClient {
     const isToolMode = !this.input.mode || this.input.mode === "execute" || this.input.mode === "learn";
     const hasAsterMcp = Boolean(isToolMode && !this.input.readonly && this.input.asterMemoryMcp);
     const hasBrowserMcp = Boolean(isToolMode && !this.input.readonly && this.input.browserControlMcp);
+    const hasFastMcp = Boolean(isToolMode && this.input.asterFastMcp);
     const hasExternalMcp = activeExternalMcps.length > 0;
-    const hasAnyMcp = hasExternalMcp || hasBrowserMcp || hasAsterMcp;
-    const tools = buildPiAllowedTools({ hasBash, hasExternalMcp, hasBrowserMcp, hasAsterMcp });
+    const hasAnyMcp = hasExternalMcp || hasBrowserMcp || hasAsterMcp || hasFastMcp;
+    const tools = buildPiAllowedTools({ hasBash, hasExternalMcp, hasBrowserMcp, hasAsterMcp, hasFastMcp });
     return [
       cliPath,
       "--mode",
@@ -733,14 +737,7 @@ export class PiRpcClient {
   }
 
   private toUsage(usage: Record<string, unknown>): PiRunResult["usage"] {
-    const num = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
-    const cost = usage.cost && typeof usage.cost === "object" ? usage.cost as Record<string, unknown> : undefined;
-    return {
-      inputTokens: num(usage.input),
-      outputTokens: num(usage.output),
-      totalTokens: num(usage.totalTokens) ?? num(usage.total),
-      costUsd: cost ? num(cost.total) : undefined,
-    };
+    return extractApiUsage(usage);
   }
 
   private toolInputSummary(name: string, args: Record<string, unknown>): string {
@@ -813,9 +810,7 @@ export class PiRpcClient {
     const { readOnly, isShell, isConnector, pathInfo, shellReason } = policy;
     if (isConnector) {
       const normalizedTool = toolName.startsWith("mcp__aster__") ? toolName.slice("mcp__aster__".length) : toolName;
-      const mappedCTool = isDocumentTool(normalizedTool) || normalizedTool === "memory_search" || normalizedTool === "memory_propose" || normalizedTool === "list_bots" || normalizedTool === "manage_room" || normalizedTool === "create_bot" || normalizedTool === "ask_model"
-        ? normalizedTool
-        : undefined;
+      const mappedCTool = isPiSupportedCTool(normalizedTool) ? normalizedTool : undefined;
       if (mappedCTool) {
         const cleanArgs = Object.fromEntries(
           Object.entries(input).filter(([, value]) => value !== undefined),
@@ -1195,8 +1190,10 @@ export class PiRpcClient {
   }
 
   private async runOnce(): Promise<PiRunResult> {
+    let effort: string | undefined;
     try {
       await this.start();
+      effort = await configurePiEffort(this.input, this.request.bind(this));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       await this.dispose().catch(() => {});
@@ -1339,6 +1336,7 @@ export class PiRpcClient {
     }
     return {
       status: "completed",
+      ...(effort ? { effort, effortConfirmed: true } : {}),
       stopReason: stopReason ?? "end_turn",
       failureClass: "after_accept",
       promptSubmitted: this.promptSubmitted,

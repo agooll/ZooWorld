@@ -1,8 +1,23 @@
+import { memoryOrigin, SAFE_SHARED_MEMORY_ALIAS_SQL } from "./memory-scope.ts";
 import type { BotInfo, MemoryInfo, ThreadInfo, TraceMemorySelection } from "../../../packages/protocol/src/index.ts";
 import { probeSha256Hex as sha256Hex } from "../../../packages/protocol/src/index.ts";
 import { memorySelectionTrace } from "./context-visibility.ts";
 import { asNumber, asString, type Row } from "./do-utils.ts";
 import { memoryFromRow } from "./memory-mapping.ts";
+import {
+  computeHybridSemanticBoost,
+  cosineSimilarity,
+  deleteMemoryEmbeddings,
+  deleteRoomMemoryEmbeddings,
+  invalidateStaleMemoryEmbeddings,
+  loadEmbeddingsForMemoryIds,
+  memoryContentHash,
+  normalizeVector,
+  requestEmbeddings,
+  upsertMemoryEmbedding,
+  type MemoryEmbeddingConfig,
+  type MemoryEmbeddingVector,
+} from "./memory-semantic.ts";
 
 export const TEMPLATE_STOPWORDS = new Set([
   "目标", "完成", "步骤", "输出", "结果", "执行", "当前", "检查", "验收", "需要",
@@ -42,6 +57,7 @@ export type MemoryRankingReason =
   | "token_match"
   | "tag_match"
   | "synonym_match"
+  | "semantic_match"
   | "thread_scope"
   | "user_profile";
 
@@ -51,6 +67,8 @@ export interface MemorySearchResult {
   exactHits: number;
   termHits: number;
   fallbackHits: number;
+  semanticHits?: number;
+  retrievalMode?: "hybrid" | "lexical";
   reasonsById: Record<string, MemoryRankingReason[]>;
   scoresById: Record<string, number>;
   selection: TraceMemorySelection;
@@ -161,8 +179,12 @@ export function syncMemorySearchIndex(
   const keyNorm = normalizeMemoryKey(entry.key);
   sql.exec("UPDATE memories SET key_norm = ?, indexed_at = ? WHERE id = ?", keyNorm, indexedAt, entry.id);
   sql.exec("DELETE FROM memory_terms WHERE memory_id = ?", entry.id);
-  if (entry.status !== "accepted") return;
+  if (entry.status !== "accepted") {
+    deleteMemoryEmbeddings(sql, entry.id);
+    return;
+  }
   const tags = parseTagsValue(entry.tags);
+  invalidateStaleMemoryEmbeddings(sql, entry.id, memoryContentHash(entry.key, entry.value, tags));
   const terms = extractIndexTerms(entry.key, entry.value, tags);
   for (const term of terms) {
     sql.exec("INSERT OR IGNORE INTO memory_terms(term, memory_id) VALUES (?, ?)", term, entry.id);
@@ -171,10 +193,12 @@ export function syncMemorySearchIndex(
 
 export function deleteMemorySearchIndex(sql: SqlStorage, memoryId: string): void {
   sql.exec("DELETE FROM memory_terms WHERE memory_id = ?", memoryId);
+  deleteMemoryEmbeddings(sql, memoryId);
 }
 
 export function deleteRoomMemoryTerms(sql: SqlStorage, roomId: string): void {
   sql.exec("DELETE FROM memory_terms WHERE memory_id IN (SELECT id FROM memories WHERE room_id = ?)", roomId);
+  deleteRoomMemoryEmbeddings(sql, roomId);
 }
 
 export function backfillMemoryIndexStep(
@@ -323,7 +347,11 @@ export function scoreAndSelectMemories(
   memories: MemoryInfo[],
   query: string,
   limit = 8,
-  options: { includeUserBaseline?: boolean } = {},
+  options: {
+    includeUserBaseline?: boolean;
+    semanticCosinesById?: Record<string, number>;
+    minSemanticCosine?: number;
+  } = {},
 ): {
   selected: MemoryInfo[];
   reasonsById: Record<string, MemoryRankingReason[]>;
@@ -342,10 +370,53 @@ export function scoreAndSelectMemories(
   };
 
   const includeUserBaseline = options.includeUserBaseline !== false;
-  const scored = memories.flatMap((memory) => {
+  const semanticCosines = options.semanticCosinesById ?? {};
+  const minSemanticCosine = options.minSemanticCosine ?? 0.35;
+
+  // 先做词法打分与语义排名，便于 RRF 融合。
+  const lexicalById = new Map<string, { memory: MemoryInfo; score: number; reasons: MemoryRankingReason[] }>();
+  for (const memory of memories) {
     const item = scoreSingleMemory(memory, ctx, includeUserBaseline);
-    return item ? [item] : [];
-  });
+    if (item) lexicalById.set(memory.id, item);
+  }
+  const lexicalRankById = new Map<string, number>();
+  [...lexicalById.values()]
+    .sort((a, b) => b.score - a.score || b.memory.updatedAt - a.memory.updatedAt)
+    .forEach((item, idx) => lexicalRankById.set(item.memory.id, idx));
+
+  const semanticRankById = new Map<string, number>();
+  memories
+    .map((m) => ({ id: m.id, cosine: semanticCosines[m.id] ?? 0 }))
+    .filter((entry) => entry.cosine >= minSemanticCosine)
+    .sort((a, b) => b.cosine - a.cosine)
+    .forEach((entry, idx) => semanticRankById.set(entry.id, idx));
+
+  const scored: Array<{ memory: MemoryInfo; score: number; reasons: MemoryRankingReason[] }> = [];
+  for (const memory of memories) {
+    const lexicalItem = lexicalById.get(memory.id);
+    const cosine = semanticCosines[memory.id] ?? 0;
+    const semanticBoost = computeHybridSemanticBoost(
+      lexicalRankById.get(memory.id),
+      semanticRankById.get(memory.id),
+      cosine,
+      { minCosine: minSemanticCosine },
+    );
+    if (lexicalItem) {
+      const reasons = semanticBoost > 0
+        ? [...lexicalItem.reasons, "semantic_match" as const]
+        : lexicalItem.reasons;
+      scored.push({ memory, score: lexicalItem.score + semanticBoost, reasons });
+    } else if (semanticBoost > 0) {
+      const ageDays = Math.max(0, (ctx.now - memory.updatedAt) / 86400000);
+      const recency = Math.exp(-ageDays / 30);
+      const useBoost = Math.min(0.25, Math.log1p(memory.useCount ?? 0) * 0.08);
+      const metaScore = memory.confidence * 0.5 + recency + useBoost + (memory.scope === "thread" ? 0.5 : 0);
+      const reasons: MemoryRankingReason[] = ["semantic_match"];
+      if (memory.scope === "thread") reasons.push("thread_scope");
+      if (memory.scope === "user") reasons.push("user_profile");
+      scored.push({ memory, score: semanticBoost + metaScore, reasons });
+    }
+  }
 
   scored.sort((a, b) => b.score - a.score || b.memory.updatedAt - a.memory.updatedAt);
   const seenFacts = new Set<string>();
@@ -396,10 +467,10 @@ function visibilityFilterSql(
   roomVisible: boolean,
 ): { sql: string; args: unknown[] } {
   if (scope === "user") {
-    return { sql: "m.scope = 'user'", args: [] };
+    return { sql: `m.scope = 'user' AND ${SAFE_SHARED_MEMORY_ALIAS_SQL}`, args: [] };
   }
   if (scope === "global") {
-    return { sql: "m.bot_id = ? AND m.scope = 'global'", args: [botId] };
+    return { sql: `m.bot_id = ? AND m.scope = 'global' AND ${SAFE_SHARED_MEMORY_ALIAS_SQL}`, args: [botId] };
   }
   if (scope === "thread") {
     return { sql: "m.bot_id = ? AND m.scope = 'thread' AND m.thread_id = ?", args: [botId, threadId] };
@@ -408,7 +479,7 @@ function visibilityFilterSql(
     return { sql: "m.scope = 'room' AND m.room_id = ? AND ? = 1", args: [roomId ?? "", roomVisible ? 1 : 0] };
   }
   return {
-    sql: "(m.scope = 'user' OR (m.bot_id = ? AND (m.scope = 'global' OR (m.scope = 'thread' AND m.thread_id = ?))) OR (m.scope = 'room' AND m.room_id = ? AND ? = 1))",
+    sql: `((m.scope = 'user' AND ${SAFE_SHARED_MEMORY_ALIAS_SQL}) OR (m.bot_id = ? AND ((m.scope = 'global' AND ${SAFE_SHARED_MEMORY_ALIAS_SQL}) OR (m.scope = 'thread' AND m.thread_id = ?))) OR (m.scope = 'room' AND m.room_id = ? AND ? = 1))`,
     args: [botId, threadId, roomId ?? "", roomVisible ? 1 : 0],
   };
 }
@@ -513,12 +584,66 @@ function collectFallbackMemoryCandidates(
   return collectUniqueMemories(rows, candidates);
 }
 
+function collectSemanticMemoryCandidates(
+  host: MemorySearchHost,
+  vis: { sql: string; args: unknown[] },
+  queryEmbedding: MemoryEmbeddingVector | undefined,
+  minCosine: number,
+  candidates: Map<string, MemoryInfo>,
+): { semanticHits: number; cosinesById: Record<string, number> } {
+  if (!queryEmbedding || !queryEmbedding.model || queryEmbedding.vector.length === 0) {
+    return { semanticHits: 0, cosinesById: {} };
+  }
+  const queryVec = normalizeVector(queryEmbedding.vector);
+  if (queryVec.length === 0) return { semanticHits: 0, cosinesById: {} };
+  const now = Date.now();
+  const rows = host.query(
+    `SELECT m.*, me.vector_json AS embedding_vector_json
+     FROM memories m
+     JOIN memory_embeddings me ON me.memory_id = m.id AND me.model = ?
+     WHERE m.status = 'accepted' AND m.archived_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > ?) AND ${vis.sql}
+     ORDER BY m.updated_at DESC
+     LIMIT 256`,
+    queryEmbedding.model,
+    now,
+    ...vis.args,
+  );
+  const scoredSemantic: Array<{ mem: MemoryInfo; cosine: number }> = [];
+  for (const row of rows) {
+    let vec: number[];
+    try {
+      const parsed = JSON.parse(asString(row.embedding_vector_json));
+      vec = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      vec = [];
+    }
+    if (vec.length !== queryVec.length) continue;
+    const cosine = cosineSimilarity(queryVec, vec);
+    if (cosine >= minCosine) {
+      scoredSemantic.push({ mem: memoryFromRow(row), cosine });
+    }
+  }
+  scoredSemantic.sort((a, b) => b.cosine - a.cosine);
+  const cosinesById: Record<string, number> = {};
+  let semanticHits = 0;
+  for (const item of scoredSemantic.slice(0, 32)) {
+    cosinesById[item.mem.id] = Number(item.cosine.toFixed(4));
+    if (!candidates.has(item.mem.id)) {
+      candidates.set(item.mem.id, item.mem);
+    }
+    semanticHits += 1;
+  }
+  return { semanticHits, cosinesById };
+}
+
 const EMPTY_MEMORY_SEARCH_RESULT: MemorySearchResult = {
   selected: [],
   candidateCount: 0,
   exactHits: 0,
   termHits: 0,
   fallbackHits: 0,
+  semanticHits: 0,
+  retrievalMode: "lexical",
   reasonsById: {},
   scoresById: {},
   selection: { count: 0, items: [] },
@@ -534,6 +659,8 @@ export function searchVisibleMemoriesForThread(
     limit?: number;
     entry?: MemorySearchEntryPoint;
     turnId?: string;
+    queryEmbedding?: MemoryEmbeddingVector;
+    minSemanticCosine?: number;
   },
 ): MemorySearchResult {
   const startedAt = Date.now();
@@ -544,7 +671,8 @@ export function searchVisibleMemoriesForThread(
   const botId = thread ? (params.executingBotId ?? thread.botId) : "";
   if (!cleanQuery || !thread || !host.botById(botId)) return EMPTY_MEMORY_SEARCH_RESULT;
 
-  const roomId = thread.roomId;
+  const origin=memoryOrigin(host.thread,params.threadId);if(!origin)return EMPTY_MEMORY_SEARCH_RESULT;
+  const roomId = origin.roomId;
   const roomVisible = roomId ? host.isRoomMember(roomId, botId) : false;
   if (scope === "room" && (!roomId || !roomVisible)) return EMPTY_MEMORY_SEARCH_RESULT;
 
@@ -556,12 +684,21 @@ export function searchVisibleMemoriesForThread(
   const termHits = collectIndexedMemoryCandidates(host, vis, tokens, candidates);
   const fallbackTerms = [...new Set([...exactKeys, ...tokens])].slice(0, 16);
   const fallbackHits = collectFallbackMemoryCandidates(host, vis, fallbackTerms, candidates);
+  const minSemanticCosine = params.minSemanticCosine ?? 0.35;
+  const { semanticHits, cosinesById } = collectSemanticMemoryCandidates(
+    host,
+    vis,
+    params.queryEmbedding,
+    minSemanticCosine,
+    candidates,
+  );
+  const retrievalMode: "hybrid" | "lexical" = params.queryEmbedding?.vector?.length ? "hybrid" : "lexical";
 
   const entry = params.entry ?? "chat";
   const shouldCollectUserShared = (scope === "auto" || scope === "user") && (entry !== "memory_search" || (scope === "user" && candidates.size === 0));
   if (shouldCollectUserShared) {
     const userRows = host.query(
-      "SELECT m.* FROM memories m WHERE m.status = 'accepted' AND m.archived_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > ?) AND m.scope = 'user' ORDER BY m.updated_at DESC LIMIT 12",
+      `SELECT m.* FROM memories m WHERE m.status = 'accepted' AND m.archived_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > ?) AND m.scope = 'user' AND ${SAFE_SHARED_MEMORY_ALIAS_SQL} ORDER BY m.updated_at DESC LIMIT 12`,
       startedAt,
     );
     collectUniqueMemories(userRows, candidates);
@@ -569,15 +706,19 @@ export function searchVisibleMemoriesForThread(
 
   const scored = scoreAndSelectMemories([...candidates.values()], cleanQuery, limit, {
     includeUserBaseline: entry !== "memory_search" || scope === "user",
+    semanticCosinesById: cosinesById,
+    minSemanticCosine,
   });
   const selection = memorySelectionTrace(scored.selected);
   const recallTrace: Record<string, unknown> = {
     entry,
     scope,
+    retrievalMode,
     candidateCount: candidates.size,
     exactHits,
     termHits,
     fallbackHits,
+    semanticHits,
     selectedCount: scored.selected.length,
     memoryIds: scored.selected.map((m) => m.id),
     rankings: scored.selected.map((m) => ({
@@ -599,11 +740,92 @@ export function searchVisibleMemoriesForThread(
     exactHits,
     termHits,
     fallbackHits,
+    semanticHits,
+    retrievalMode,
     reasonsById: scored.reasonsById,
     scoresById: scored.scoresById,
     selection,
     recallTrace,
   };
+}
+
+/**
+ * 异步混合语义检索入口：在配置了本地/远端 Embedding 服务时按需补齐可见记忆向量并执行混合 RRF 召回；
+ * 无 Embedding 服务、超时或返回异常时零报错降级到现有词法检索。
+ */
+export async function searchVisibleMemoriesHybrid(
+  host: MemorySearchHost,
+  params: {
+    threadId: string;
+    executingBotId?: string;
+    query: string;
+    scope?: "auto" | "user" | "global" | "thread" | "room";
+    limit?: number;
+    entry?: MemorySearchEntryPoint;
+    turnId?: string;
+    embeddingConfig?: MemoryEmbeddingConfig;
+    minSemanticCosine?: number;
+    maxBackfillPerCall?: number;
+  },
+): Promise<MemorySearchResult> {
+  const config = params.embeddingConfig;
+  const cleanQuery = params.query.trim();
+  if (!config?.endpointUrl || !config.model || !cleanQuery) {
+    return searchVisibleMemoriesForThread(host, params);
+  }
+  const thread = host.thread(params.threadId);
+  const botId = thread ? (params.executingBotId ?? thread.botId) : "";
+  if (!thread || !host.botById(botId)) return EMPTY_MEMORY_SEARCH_RESULT;
+  const origin = memoryOrigin(host.thread, params.threadId);
+  if (!origin) return EMPTY_MEMORY_SEARCH_RESULT;
+  const roomId = origin.roomId;
+  const roomVisible = roomId ? host.isRoomMember(roomId, botId) : false;
+  const scope = params.scope ?? "auto";
+  if (scope === "room" && (!roomId || !roomVisible)) return EMPTY_MEMORY_SEARCH_RESULT;
+
+  const vis = visibilityFilterSql(scope, botId, params.threadId, roomId, roomVisible);
+  const now = Date.now();
+  const visibleRows = host.query(
+    `SELECT m.id, m.key, m.value, m.tags FROM memories m
+     WHERE m.status = 'accepted' AND m.archived_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > ?) AND ${vis.sql}
+     ORDER BY m.updated_at DESC LIMIT 128`,
+    now,
+    ...vis.args,
+  );
+  const visibleIds = visibleRows.map((row) => asString(row.id));
+  const existing = loadEmbeddingsForMemoryIds(host.query.bind(host), visibleIds, config.model);
+  const maxBackfill = Math.max(0, Math.min(64, params.maxBackfillPerCall ?? 24));
+  const missing = visibleRows
+    .map((row) => ({
+      id: asString(row.id),
+      key: asString(row.key),
+      value: asString(row.value),
+      tags: asString(row.tags, "[]"),
+      hash: memoryContentHash(asString(row.key), asString(row.value), asString(row.tags, "[]")),
+    }))
+    .filter((item) => existing.get(item.id)?.contentHash !== item.hash)
+    .slice(0, maxBackfill);
+
+  const textsToEmbed = [cleanQuery, ...missing.map((item) => `${item.key}\n${item.value}`)];
+  const embedded = await requestEmbeddings(textsToEmbed, config);
+  if (!embedded || embedded.vectors.length !== textsToEmbed.length) {
+    return searchVisibleMemoriesForThread(host, params);
+  }
+  const queryVector = embedded.vectors[0]!;
+  for (let i = 0; i < missing.length; i += 1) {
+    const item = missing[i]!;
+    upsertMemoryEmbedding(host.sql, {
+      memoryId: item.id,
+      model: embedded.model,
+      contentHash: item.hash,
+      vector: embedded.vectors[i + 1]!,
+      updatedAt: now,
+    });
+  }
+  return searchVisibleMemoriesForThread(host, {
+    ...params,
+    queryEmbedding: { model: embedded.model, vector: queryVector },
+  });
 }
 
 function approxTokens(text: string): number {

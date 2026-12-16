@@ -3,6 +3,15 @@ import { spawn } from "node:child_process";
 import { readdir, readFile, stat, realpath, writeFile } from "node:fs/promises";
 import { join, relative, isAbsolute, basename } from "node:path";
 import { randomUUID } from "node:crypto";
+import {
+  createLocalEmbeddingClient,
+  defaultVaultCachePath,
+  denseCosine,
+  fuseHybridVaultResults,
+  hashChunkText,
+  loadVaultEmbeddingCache,
+  saveVaultEmbeddingCache,
+} from "./semantic-vault.mjs";
 
 function terms(text) {
   const words = text.toLowerCase().match(/[a-z0-9_]+|[\u3400-\u9fff]+/g) ?? [];
@@ -24,7 +33,14 @@ function vector(text) {
 }
 export class Vault {
   entries = new Map();
-  constructor(root) { this.root = root; }
+  denseVectors = new Map();
+  denseModel = "";
+  cacheLoaded = false;
+  constructor(root, options = {}) {
+    this.root = root;
+    this.embedder = options.embedder ?? createLocalEmbeddingClient();
+    this.cachePath = options.cachePath === null ? null : (options.cachePath ?? defaultVaultCachePath(root));
+  }
   async refresh() {
     if (this.current) return this.current;
     this.current = this.scan().finally(() => { this.current = null; });
@@ -48,7 +64,10 @@ export class Vault {
         if (old?.stamp === info.mtimeMs && old.size === info.size) { next.set(key,old); continue; }
         const text = await readFile(path,"utf8");
         const chunks = [];
-        for (let i=0;i<text.length;i+=600) {const chunk=text.slice(i,i+720);chunks.push({text:chunk,embedding:vector(chunk)});}
+        for (let i=0;i<text.length;i+=600) {
+          const chunk=text.slice(i,i+720);
+          chunks.push({text:chunk,embedding:vector(chunk),hash:hashChunkText(chunk)});
+        }
         next.set(key,{stamp:info.mtimeMs,size:info.size,chunks});
         changed++;
       }
@@ -57,7 +76,7 @@ export class Vault {
     this.entries = next;
     return { count:next.size, changed, skipped };
   }
-  search(query) {
+  lexicalSearch(query, limit = 6) {
     const keys = [...new Set(terms(query))].slice(0,32);
     if (!keys.length) return [];
     const queryVector=vector(query);
@@ -68,10 +87,91 @@ export class Vault {
       n++;
       const line = (name+" "+text).toLowerCase();
       const freq = keys.map((key,j) => { const f = line.split(key).length-1; if(f) df[j]++; return f; });
-      if (freq.some(Boolean) || cosine>.12) matches.push({ name, text, offset:i*600, freq,cosine });
+      if (freq.some(Boolean) || cosine>.12) matches.push({ id:`${name}#${i}`, name, text, offset:i*600, freq, cosine });
     }
-    return matches.map(({freq,...item})=>({...item,score:3*item.cosine+freq.reduce((s,f,j)=>s + Math.log(1+(n-df[j]+.5)/(df[j]+.5))*f*2.2/(f+1.2*(.25+.75*item.text.length/600)),0)}))
-      .sort((a,b)=>b.score-a.score).slice(0,6);
+    return matches.map(({freq,...item})=>({...item,mode:"lexical",score:3*item.cosine+freq.reduce((s,f,j)=>s + Math.log(1+(n-df[j]+.5)/(df[j]+.5))*f*2.2/(f+1.2*(.25+.75*item.text.length/600)),0)}))
+      .sort((a,b)=>b.score-a.score).slice(0,limit);
+  }
+  search(query) {
+    return this.lexicalSearch(query, 6).map(({id: _id, ...rest}) => rest);
+  }
+  async searchHybrid(query, options = {}) {
+    const clean = String(query ?? "").trim();
+    if (!clean) return [];
+    const lexicalPool = this.lexicalSearch(clean, 24);
+    if (!this.embedder) return lexicalPool.slice(0, 6).map(({id: _id, ...rest}) => rest);
+
+    if (!this.cacheLoaded && this.cachePath) {
+      this.cacheLoaded = true;
+      const loaded = await loadVaultEmbeddingCache(this.cachePath);
+      if (loaded.model && loaded.vectors.size > 0) {
+        this.denseModel = loaded.model;
+        this.denseVectors = loaded.vectors;
+      }
+    }
+
+    const queryEmbedded = await this.embedder.embed([clean]);
+    if (!queryEmbedded || queryEmbedded.vectors.length !== 1) {
+      return lexicalPool.slice(0, 6).map(({id: _id, ...rest}) => rest);
+    }
+    if (this.denseModel && this.denseModel !== queryEmbedded.model) {
+      this.denseVectors.clear();
+    }
+    this.denseModel = queryEmbedded.model;
+    const queryDense = queryEmbedded.vectors[0];
+
+    const allChunks = [];
+    const missingChunks = [];
+    for (const [name, doc] of this.entries) {
+      for (const [i, chunk] of doc.chunks.entries()) {
+        const entry = { id: `${name}#${i}`, name, text: chunk.text, offset: i * 600, hash: chunk.hash };
+        allChunks.push(entry);
+        if (!this.denseVectors.has(chunk.hash)) missingChunks.push(entry);
+      }
+    }
+
+    const maxNewPerQuery = options.maxEmbedPerQuery ?? 64;
+    const toEmbed = missingChunks.slice(0, maxNewPerQuery);
+    let cacheDirty = false;
+    for (let i = 0; i < toEmbed.length; i += 16) {
+      const batch = toEmbed.slice(i, i + 16);
+      const batchRes = await this.embedder.embed(batch.map((c) => `${c.name}\n${c.text}`));
+      if (!batchRes || batchRes.vectors.length !== batch.length) break;
+      for (let j = 0; j < batch.length; j += 1) {
+        this.denseVectors.set(batch[j].hash, batchRes.vectors[j]);
+        cacheDirty = true;
+      }
+    }
+    if (cacheDirty && this.cachePath) {
+      await saveVaultEmbeddingCache(this.cachePath, this.denseModel, this.denseVectors);
+    }
+
+    const querySparse = vector(clean);
+    const denseCandidates = [];
+    for (const chunk of allChunks) {
+      const vec = this.denseVectors.get(chunk.hash);
+      if (!vec || vec.length !== queryDense.length) continue;
+      const dCos = denseCosine(queryDense, vec);
+      if (dCos <= 0) continue;
+      let sCos = 0;
+      const docChunk = this.entries.get(chunk.name)?.chunks[chunk.offset / 600];
+      if (docChunk) {
+        for (const [term, value] of querySparse) sCos += value * (docChunk.embedding.get(term) ?? 0);
+      }
+      denseCandidates.push({
+        id: chunk.id,
+        name: chunk.name,
+        text: chunk.text,
+        offset: chunk.offset,
+        cosine: sCos,
+        denseCosine: dCos,
+      });
+    }
+    denseCandidates.sort((a, b) => b.denseCosine - a.denseCosine);
+    return fuseHybridVaultResults(lexicalPool, denseCandidates.slice(0, 32), {
+      limit: options.limit ?? 6,
+      minDenseCosine: options.minDenseCosine ?? 0.28,
+    });
   }
 }
 
@@ -131,7 +231,7 @@ export function installWorkbench({ipcMain, trustedSender, dialog, getMode, Notif
     if(action==="search"){
       if(!vault) throw Error("请先选择本地知识库");
       await vault.refresh();
-      return vault.search(String(input.query).slice(0,300));
+      return vault.searchHybrid(String(input.query).slice(0,300));
     }
     if(action==="note"){
       if(typeof input.text!=="string"||!input.text.trim()||input.text.length>200000) throw Error("笔记内容为空或过长");

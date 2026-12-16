@@ -1400,6 +1400,8 @@ html[data-reduce-motion="true"] *::after {
   display: flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
+  width: 100%;
   margin-top: 8px;
   padding: 6px 10px;
   border: 1px solid var(--border);
@@ -1413,7 +1415,8 @@ html[data-reduce-motion="true"] *::after {
 }
 
 .sidebar-search input {
-  flex: 1;
+  flex: 1 1 0%;
+  width: 0;
   min-width: 0;
   border: 0;
   outline: 0;
@@ -1442,6 +1445,7 @@ html[data-reduce-motion="true"] *::after {
 
 .sidebar-search-copy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-width: 0;
   flex: 1;

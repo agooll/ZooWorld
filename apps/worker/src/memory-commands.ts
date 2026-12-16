@@ -1,3 +1,4 @@
+import { memoryOrigin, sameMemoryOwner, memoryScopeIdentity } from "./memory-scope.ts";
 import type { GoalInfo, MemoryInfo, RoomInfo, ServerEvent } from "../../../packages/protocol/src/index.ts";
 import { asString, jsonResponse, type Row } from "./do-utils.ts";
 import { deleteMemorySearchIndex, syncMemorySearchIndex } from "./memory-index.ts";
@@ -70,6 +71,11 @@ export function createMemory(host: MemoryCommandHost, body: unknown): Response {
         : record.scope === "room"
           ? "room"
           : "global";
+    const requestedThreadId=asString(record.threadId);
+    const sourceOrigin=requestedThreadId?memoryOrigin(host.thread,requestedThreadId):undefined;
+    if(requestedThreadId&&!sourceOrigin)return jsonResponse({error:"记忆来源会话不存在或归属无效",code:"INVALID_SCOPE"},400);
+    if((sourceOrigin?.roomId || record.roomId) && (scope==="user"||scope==="global"))return jsonResponse({error:"群聊来源不能写入个人或全体共享记忆",code:"MEMORY_SCOPE_CONFLICT"},409);
+    if(scope==="room" && sourceOrigin && (!sourceOrigin.roomId || (record.roomId && sourceOrigin.roomId!==record.roomId)))return jsonResponse({error:"会话和目标房间归属不一致",code:"MEMORY_SCOPE_CONFLICT"},409);
     let botId: string | undefined;
     let threadId: string | undefined;
     let roomId: string | undefined;
@@ -80,7 +86,7 @@ export function createMemory(host: MemoryCommandHost, body: unknown): Response {
       const scopedRoomId = asString(record.roomId);
       const thread = scopedThreadId ? host.thread(scopedThreadId) : undefined;
       if (scopedThreadId && !thread) return jsonResponse({ error: "团队事实绑定的会话不存在" }, 404);
-      roomId = thread?.roomId ?? scopedRoomId;
+      roomId = sourceOrigin?.roomId ?? scopedRoomId;
       if (!roomId) return jsonResponse({ error: "团队事实必须绑定房间" }, 400);
       const room = host.room(roomId);
       if (!room) return jsonResponse({ error: "团队事实绑定的房间不存在" }, 404);
@@ -133,11 +139,17 @@ export function createMemory(host: MemoryCommandHost, body: unknown): Response {
       ? Math.min(1, Math.max(0, record.confidence)) : 1;
     const now = Date.now();
     const id = crypto.randomUUID();
-    const status = scope === "room" ? "proposed" : "accepted";
+    const owner=memoryScopeIdentity({scope,bot_id:botId,room_id:roomId,thread_id:threadId});
+    const same=host.query<Row>("SELECT * FROM memories WHERE LOWER(TRIM(key))=LOWER(TRIM(?)) AND status IN ('accepted','proposed') AND archived_at IS NULL",key).filter(row=>memoryScopeIdentity(row)===owner);
+    const exact=same.find(row=>row.value===value);
+    if(exact)return jsonResponse({memory:memoryById(host,asString(exact.id)),duplicate:true},200);
+    const conflict=same.find(row=>row.status==="accepted");
+    if(same.some(row=>row.status==="proposed"))return jsonResponse({error:"同范围已有待确认的同名记忆，请先处理冲突",code:"MEMORY_KEY_PENDING_CONFLICT"},409);
+    const status:MemoryInfo["status"]=conflict?"proposed":"accepted";
     host.runTx(() => {
       host.sql.exec(
-        `INSERT INTO memories(id, bot_id, scope, thread_id, room_id, status, proposed_by_bot_id, key, value, source, source_ref, confidence, tags, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO memories(id, bot_id, scope, thread_id, room_id, status, proposed_by_bot_id, key, value, source, source_ref, confidence, tags, supersedes_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         botId,
         scope,
@@ -151,13 +163,14 @@ export function createMemory(host: MemoryCommandHost, body: unknown): Response {
         record.sourceRef ? asString(record.sourceRef) : null,
         confidence,
         JSON.stringify(tags),
+        conflict?.id ?? null,
         now,
         now,
       );
       syncMemorySearchIndex(host.sql, { id, key, value, tags, status }, now);
     });
     const memory = memoryById(host, id)!;
-    if (status === "accepted" && scope === "user") {
+    if (status === "accepted") {
       bumpMemoryVersionFor(host, memory);
     }
     host.publish("memory.upsert", { memory });
@@ -176,12 +189,14 @@ export function decideMemory(host: MemoryCommandHost, memoryId: string, body: un
   if (decision !== "accept" && decision !== "reject") {
     return jsonResponse({ error: "确认决定必须是 accept 或 reject", code: "INVALID_DECISION" }, 400);
   }
+  if (memory.archivedAt)return jsonResponse({error:"已隔离的旧记忆需要在正确范围重新创建",code:"MEMORY_SCOPE_CONFLICT"},409);
   if (memory.status !== "proposed") {
     return jsonResponse({ error: "该记忆提议已经处理过", code: "DECISION_CONFLICT", memory }, 409);
   }
   const now = Date.now();
   const nextStatus = decision === "accept" ? "accepted" : "rejected";
   const supersedeTargetId = decision === "accept" ? memory.supersedesId : undefined;
+  if(supersedeTargetId){const target=memoryById(host,supersedeTargetId);if(!target||!sameMemoryOwner(memory,target)||target.status!=="accepted")return jsonResponse({error:"冲突目标已变化或跨作用域，拒绝覆盖",code:"MEMORY_SCOPE_CONFLICT"},409);}
   let supersededOldId: string | undefined;
   host.runTx(() => {
     if (supersedeTargetId) {
@@ -214,7 +229,7 @@ export function decideMemory(host: MemoryCommandHost, memoryId: string, body: un
       memoryId,
     );
     syncMemorySearchIndex(host.sql, { id: memoryId, key: memory.key, value: memory.value, tags: memory.tags, status: nextStatus }, now);
-    if (decision === "accept" && (supersededOldId || memory.scope === "user")) {
+    if (decision === "accept") {
       bumpMemoryVersionFor(host, { ...memory, status: "accepted" });
     }
   });

@@ -165,7 +165,7 @@ export function buildModeGuard(mode?: TurnMode): string {
       "[模式指引 · /learn 经验与规范沉淀]",
       "当前处于「/learn」经验沉淀模式：请回顾本对话中的用户纠正、有效命令/路径、排障结论与长期偏好，沉淀可复用经验：",
       "1. 若已开通 memory_search，先检索现有记忆避免重复或冲突；",
-      "2. 用 memory_propose 持久化：个人通用习惯/规范用 scope=\"user\"（直聊自动生效、所有伙伴共享），机器人专属规则用 scope=\"global\"，群聊共识用 scope=\"room\"；",
+      "2. 用 memory_propose 持久化：个人通用习惯/规范用 scope=\"user\"（仅独立直聊中明确的个人偏好，所有伙伴共享），机器人专属规则用 scope=\"global\"，群聊内所有经验必须用 scope=\"room\"；",
       "3. 涉及代码或项目约定时也可按审批边界精简记录到项目文档，严禁记录未验证猜测或一次性闲聊；",
       "4. 最后简要汇总提炼了哪些经验、保存到哪里，以及后续如何复用。",
     ].join("\n");

@@ -152,7 +152,7 @@ export async function runAcpConfigProbe(params: {
   initTimeoutMs: number;
   request(method: string, payload: AcpRecord, timeoutMs: number): Promise<AcpRecord>;
   configOptions(res: AcpRecord): AcpRecord[];
-  modelConfigValue(configs: AcpRecord[]): string | undefined;
+  modelConfigValue(configs: AcpRecord[], configId?: string): string | undefined;
   effortsFrom(configs: AcpRecord[]): { options: EffortOption[]; current?: string } | undefined;
   delay(ms: number): Promise<void>;
 }): Promise<{
@@ -164,25 +164,24 @@ export async function runAcpConfigProbe(params: {
   const created = await params.request("session/new", { cwd: params.cwd, mcpServers: [] }, params.sessionTimeoutMs);
   const sessionId = String(created.sessionId ?? "");
   if (!sessionId) throw new Error("OpenCode 没有返回 ACP sessionId");
-  if (params.engineKind === "generic" && params.model === "default") {
+  let configs = params.configOptions(created);
+  const modelConfig = configs.find(option => option.category === "model" || option.id === "model");
+  const configId = String(modelConfig?.id ?? "model");
+  const defaultGeneric = params.engineKind === "generic" && params.model === "default";
+  if (params.engineKind === "generic" && !defaultGeneric && !modelConfig) {
     void params.request("session/delete", { sessionId }, 2_000).catch(() => {});
-    return { status: "unsupported", confirmedModel: "default" };
+    return { status: "unsupported", confirmedModel: params.model };
   }
-  let configs: AcpRecord[] = [];
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const response = await params.request("session/set_config_option", {
-      sessionId,
-      configId: "model",
-      value: params.model,
-    }, params.initTimeoutMs);
-    configs = params.configOptions(response);
-    if (params.modelConfigValue(configs) === params.model) break;
-    if (attempt === 0) await params.delay(100);
+  if (!defaultGeneric && (params.engineKind !== "generic" || params.modelConfigValue(configs, configId) !== params.model)) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const response = await params.request("session/set_config_option", {sessionId, configId, value: params.model}, params.initTimeoutMs);
+      configs = params.configOptions(response);
+      if (params.modelConfigValue(configs, configId) === params.model) break;
+      if (attempt === 0) await params.delay(100);
+    }
   }
-  const confirmedModel = params.modelConfigValue(configs);
-  if (confirmedModel !== params.model) {
-    throw new Error(`模型配置未确认：请求 ${params.model}，引擎回读 ${confirmedModel ?? "未知"}`);
-  }
+  const confirmedModel = defaultGeneric ? "default" : params.modelConfigValue(configs, configId);
+  if (confirmedModel !== params.model) throw new Error(`模型配置未确认：请求 ${params.model}，引擎回读 ${confirmedModel ?? "未知"}`);
   const effort = params.effortsFrom(configs);
   void params.request("session/delete", { sessionId }, 2_000).catch(() => {});
   return {

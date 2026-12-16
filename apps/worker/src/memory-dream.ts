@@ -1,3 +1,4 @@
+import { memoryScopeIdentity, sameMemoryOwner } from "./memory-scope.ts";
 import type { MemoryDreamProposal, ServerEvent, UserProfileInfo } from "../../../packages/protocol/src/index.ts";
 import { asNumber, asString, jsonResponse, type Row } from "./do-utils.ts";
 import { hasCompatibleQualifiers, isKeepWhenUnused } from "./memory-gates.ts";
@@ -134,7 +135,7 @@ export function runMemoryDreamConsolidation(host: MemoryDreamHost, now = Date.no
   totalPending: number;
 } {
   const rows = host.query<Row>(
-    "SELECT id, bot_id, scope, key, value, category, updated_at FROM memories WHERE status = 'accepted' AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 300",
+    "SELECT id, bot_id, scope, thread_id, room_id, key, value, category, updated_at FROM memories WHERE status = 'accepted' AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 300",
   );
   const existingPending = listMemoryDreams(host, "pending");
   const alreadyCovered = new Set<string>();
@@ -171,7 +172,8 @@ export function runMemoryDreamConsolidation(host: MemoryDreamHost, now = Date.no
   // 1) 同规范化 Key 分组：完全重复 or 冲突合并
   const byKey = new Map<string, Row[]>();
   for (const row of rows) {
-    const nk = `${asString(row.scope)}::${normText(asString(row.key))}`;
+    const owner=memoryScopeIdentity(row);if(!owner)continue;
+    const nk = `${owner}::${normText(asString(row.key))}`;
     if (!nk.endsWith("::")) {
       const list = byKey.get(nk) ?? [];
       list.push(row);
@@ -193,8 +195,18 @@ export function runMemoryDreamConsolidation(host: MemoryDreamHost, now = Date.no
       updatedAt: asNumber(g.updated_at),
     }));
     const uniqueValues = [...new Set(compatibleGroup.map((g) => asString(g.value).trim()).filter(Boolean))];
+    if(allSame){
+      for(const row of compatibleGroup.slice(1)){
+        const id=asString(row.id);const mem=memoryById({one:host.one},id);if(!mem)continue;
+        host.sql.exec("UPDATE memories SET status='superseded',superseded_by=?,updated_at=? WHERE id=? AND status='accepted'",asString(newest.id),now,id);
+        deleteMemorySearchIndex(host.sql,id);bumpMemoryVersionFor(host,mem);
+        host.publish("memory.upsert",{memory:memoryById({one:host.one},id)});
+      }
+      for(const row of compatibleGroup)usedIds.add(asString(row.id));
+      continue;
+    }
     addProposal({
-      kind: allSame ? "dedupe" : "conflict",
+      kind: "conflict",
       title: allSame ? `清理重复记忆「${asString(newest.key)}」` : `合并冲突记忆「${asString(newest.key)}」`,
       reason: allSame
         ? `检测到 ${compatibleGroup.length} 条内容相同的重复记忆，建议保留最新一条。`
@@ -218,7 +230,7 @@ export function runMemoryDreamConsolidation(host: MemoryDreamHost, now = Date.no
     for (let j = i + 1; j < remaining.length; j += 1) {
       const b = remaining[j]!;
       const bId = asString(b.id);
-      if (usedIds.has(bId) || asString(a.scope) !== asString(b.scope)) continue;
+      if (usedIds.has(bId) || !memoryScopeIdentity(a) || memoryScopeIdentity(a)!==memoryScopeIdentity(b)) continue;
       if (!hasCompatibleQualifiers(asString(a.value), asString(b.value))) continue;
       const sim = jaccardSimilarity(asString(a.value), asString(b.value));
       if (sim >= 0.72) {
@@ -291,6 +303,10 @@ export function resolveMemoryDream(
   if (proposal.status !== "pending") return jsonResponse({ ok: true, proposal });
 
   const now = Date.now();
+  if(decision==="accept"){
+    const sources=proposal.sourceIds.map(id=>memoryById({one:host.one},id));
+    if(!sources.length||sources.some(m=>!m||m.status!=="accepted"||m.archivedAt)||sources.some(m=>!sameMemoryOwner(sources[0]!,m!)))return jsonResponse({error:"记忆来源已变化或跨越作用域，请拒绝旧整理卡并重新扫描",code:"MEMORY_SCOPE_CONFLICT"},409);
+  }
   if (decision === "accept") {
     if (proposal.kind === "expire") {
       for (const sid of proposal.sourceIds) {

@@ -1,3 +1,4 @@
+import { repairLegacyMemoryScopes } from "./memory-scope-repair.ts";
 import {
   DEFAULT_MODEL,
   isUnassignedOrLegacyAvatar,
@@ -737,9 +738,19 @@ export function migratePersonalAgentSchema(deps: SchemaMigrationDeps): void {
       memory_id TEXT NOT NULL,
       PRIMARY KEY (term, memory_id)
     );
+    CREATE TABLE IF NOT EXISTS memory_embeddings (
+      memory_id TEXT NOT NULL,
+      model TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      dims INTEGER NOT NULL,
+      vector_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (memory_id, model)
+    );
     CREATE INDEX IF NOT EXISTS memories_key_norm ON memories(status, key_norm);
     CREATE INDEX IF NOT EXISTS memories_unindexed ON memories(status, indexed_at);
     CREATE INDEX IF NOT EXISTS memory_terms_mem ON memory_terms(memory_id);
+    CREATE INDEX IF NOT EXISTS memory_embeddings_model ON memory_embeddings(model, updated_at);
     CREATE TABLE IF NOT EXISTS room_handoffs (
       id TEXT PRIMARY KEY,
       room_id TEXT NOT NULL,
@@ -1039,5 +1050,120 @@ export function migratePersonalAgentSchema(deps: SchemaMigrationDeps): void {
       summary TEXT,
       error TEXT
     );
+    CREATE TABLE IF NOT EXISTS thread_forks (
+      fork_thread_id TEXT PRIMARY KEY,
+      source_thread_id TEXT NOT NULL,
+      source_message_id TEXT,
+      source_goal_id TEXT,
+      from_step_seq INTEGER,
+      override_model TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS thread_forks_source ON thread_forks(source_thread_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS usage_ledger (
+      id TEXT PRIMARY KEY,
+      turn_id TEXT NOT NULL UNIQUE,
+      thread_id TEXT NOT NULL,
+      bot_id TEXT NOT NULL,
+      goal_id TEXT,
+      provider TEXT NOT NULL,
+      model TEXT NOT NULL,
+      input_tokens INTEGER NOT NULL DEFAULT 0,
+      output_tokens INTEGER NOT NULL DEFAULT 0,
+      total_tokens INTEGER NOT NULL DEFAULT 0,
+      cost_usd REAL NOT NULL DEFAULT 0,
+      cost_source TEXT NOT NULL DEFAULT 'estimated',
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS usage_ledger_created ON usage_ledger(created_at DESC);
+    CREATE INDEX IF NOT EXISTS usage_ledger_bot ON usage_ledger(bot_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS usage_ledger_thread ON usage_ledger(thread_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS usage_ledger_goal ON usage_ledger(goal_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS budget_policies (
+      id TEXT PRIMARY KEY,
+      scope_kind TEXT NOT NULL,
+      scope_id TEXT NOT NULL DEFAULT '',
+      daily_limit_usd REAL,
+      monthly_limit_usd REAL,
+      anomaly_multiplier REAL NOT NULL DEFAULT 3.0,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS budget_policies_scope ON budget_policies(scope_kind, scope_id);
+    CREATE TABLE IF NOT EXISTS external_triggers (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      bot_id TEXT NOT NULL,
+      thread_id TEXT,
+      source_url TEXT,
+      webhook_secret TEXT,
+      prompt_template TEXT NOT NULL,
+      max_per_hour INTEGER NOT NULL DEFAULT 20,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      last_hash TEXT,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS trigger_deliveries (
+      id TEXT PRIMARY KEY,
+      trigger_id TEXT NOT NULL,
+      dedupe_key TEXT NOT NULL,
+      summary TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS trigger_deliveries_dedupe ON trigger_deliveries(trigger_id, dedupe_key);
+    CREATE INDEX IF NOT EXISTS trigger_deliveries_time ON trigger_deliveries(trigger_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS eval_cases (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      reference_output TEXT NOT NULL DEFAULT '',
+      required_terms_json TEXT NOT NULL DEFAULT '[]',
+      forbidden_terms_json TEXT NOT NULL DEFAULT '[]',
+      source_turn_id TEXT,
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS eval_runs (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      model TEXT NOT NULL,
+      config_json TEXT NOT NULL DEFAULT '{}',
+      results_json TEXT NOT NULL DEFAULT '[]',
+      pass_rate REAL NOT NULL DEFAULT 0,
+      avg_latency_ms REAL NOT NULL DEFAULT 0,
+      total_cost_usd REAL NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS daemon_nodes (
+      node_id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      capabilities_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'online',
+      last_heartbeat_at INTEGER NOT NULL,
+      active_tasks INTEGER NOT NULL DEFAULT 0,
+      max_concurrency INTEGER NOT NULL DEFAULT 2
+    );
+    CREATE TABLE IF NOT EXISTS daemon_task_queue (
+      id TEXT PRIMARY KEY,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      required_capabilities_json TEXT NOT NULL DEFAULT '[]',
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'queued',
+      assigned_node_id TEXT,
+      created_at INTEGER NOT NULL,
+      claimed_at INTEGER,
+      completed_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS daemon_task_queue_status ON daemon_task_queue(status, created_at ASC);
+    CREATE TABLE IF NOT EXISTS mobile_pair_codes (
+      code_hash TEXT PRIMARY KEY,
+      label TEXT NOT NULL DEFAULT 'mobile',
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      consumed_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS mobile_pair_codes_exp ON mobile_pair_codes(expires_at);
   `);
+  repairLegacyMemoryScopes(deps);
 }

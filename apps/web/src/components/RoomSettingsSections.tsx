@@ -45,7 +45,7 @@ export type RoomSettingsPatch = Partial<RoomSettings> & {
 
 const ROOM_CONNECTORS = [
   { id: "memory_search", label: "群记忆检索（memory_search）", desc: "允许成员按需检索本群已采纳的共享记忆与事实" },
-  { id: "memory_propose", label: "群记忆提议（memory_propose）", desc: "允许成员提交新团队记忆草案，经你人工确认后生效" },
+  { id: "memory_propose", label: "群记忆保存（memory_propose）", desc: "新记忆自动保存到本群；同名冲突才需要你确认" },
   { id: "ask_bot", label: "成员跨槽协作（ask_bot）", desc: "允许成员异步向同群另一位成员发起只读技术咨询" },
 ] as const;
 

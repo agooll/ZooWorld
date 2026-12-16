@@ -38,8 +38,9 @@ export function MemoryPanel({
   const [superseding, setSuperseding] = useState<MemoryInfo | null>(null);
   const [keyValue, setKeyValue] = useState("");
   const [content, setContent] = useState("");
-  const [scope, setScope] = useState<"user" | "global" | "thread" | "room">("user");
+  const [scope, setScope] = useState<"user" | "global" | "thread" | "room">(activeRoomId?"room":threadId?"thread":"global");
   const [roomId, setRoomId] = useState(activeRoomId ?? rooms[0]?.id ?? "");
+  useEffect(()=>{setScope(activeRoomId?"room":threadId?"thread":"global");setRoomId(activeRoomId??rooms[0]?.id??"");},[activeRoomId,threadId]);
   const roomName = new Map(rooms.map((room) => [room.id, room.title]));
   const botName = new Map(bots.map((item) => [item.id, item.name]));
   /**
@@ -67,7 +68,7 @@ export function MemoryPanel({
     setSuperseding(null);
     setKeyValue("");
     setContent("");
-    setScope("user");
+    setScope(activeRoomId?"room":threadId?"thread":"global");
   };
 
   const save = async () => {
@@ -88,7 +89,7 @@ export function MemoryPanel({
         const { memory } = await api.createMemory({
           scope,
           // 线程/房间记忆绑定当前会话；服务端会再次校验归属与成员关系。
-          ...(threadId ? { threadId } : {}),
+          ...(threadId && (scope!=="room" || activeRoomId===roomId) ? { threadId } : {}),
           ...(scope === "room" ? { roomId } : {}),
           key: keyValue.trim(),
           value: content.trim(),
@@ -125,8 +126,7 @@ export function MemoryPanel({
     if (memory.scope === "user") return true;
     if (memory.scope === "room") {
       if (activeRoomId) return memory.roomId === activeRoomId;
-      return rooms.some((room) => room.id === memory.roomId
-        && room.members.some((member) => member.botId === botId && !member.removedAt));
+      return scope==="room" && memory.roomId===roomId && rooms.some(room=>room.id===roomId&&room.members.some(member=>member.botId===botId&&!member.removedAt));
     }
     if (memory.botId !== botId) return false;
     if (memory.scope === "thread") return Boolean(threadId) && memory.threadId === threadId;
@@ -184,7 +184,7 @@ export function MemoryPanel({
         <header>
           <div>
             <h2>长期记忆{botName.get(botId) ? ` · ${botName.get(botId)}` : ""}</h2>
-            <p>记忆保存来源与更新时间。目标控制器和普通对话只注入最相关的一小部分，不会把整段历史塞进上下文。</p>
+            <p>无冲突的有效记忆自动采纳；冲突或缺少共享证据才需确认。群聊、会话、伙伴及用户共享记忆独立保存与召回。</p>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="关闭记忆面板" title="关闭"><X size={20} /></button>
         </header>
@@ -197,14 +197,14 @@ export function MemoryPanel({
           {!editing && !superseding && (
             <div className="routine-fields">
               <label>范围<select value={scope} onChange={(event) => setScope(event.target.value as "user" | "global" | "thread" | "room")}>
-                <option value="user">用户共享（所有伙伴可见）</option>
+                {!activeRoomId && <option value="user">用户共享（所有伙伴可见）</option>}
                 <option value="thread">当前会话</option>
-                <option value="global">仅当前伙伴</option>
+                {!activeRoomId && <option value="global">仅当前伙伴</option>}
                 <option value="room">团队事实（房间）</option>
               </select></label>
               {scope === "room" && (
                 <label>房间<select value={roomId} onChange={(event) => setRoomId(event.target.value)}>
-                  {rooms.map((room) => <option key={room.id} value={room.id}>{room.title}</option>)}
+                  {rooms.filter(room=>!activeRoomId||room.id===activeRoomId).map((room) => <option key={room.id} value={room.id}>{room.title}</option>)}
                 </select></label>
               )}
             </div>
@@ -218,7 +218,7 @@ export function MemoryPanel({
         </form>
 
         {scopedProposals.length > 0 && (          <div className="memory-proposals">
-            <h3><Users size={15} /> 待确认记忆提议</h3>
+            <h3><Users size={15} /> 待确认记忆冲突与共享提议</h3>
             <p>这些内容由机器人提出，未确认前不会进入任何机器人的执行上下文。</p>
             {personalProposals.length > 0 && <h4>个人与共享记忆提议</h4>}
             {personalProposals.map(renderProposal)}
@@ -241,7 +241,7 @@ export function MemoryPanel({
                       : memory.scope === "user"
                         ? "用户共享"
                         : "伙伴全局"}
-                  {" · "}{statusLabel(memory.status)}
+                  {" · "}{memory.archivedAt ? "已隔离（来源待确认）" : statusLabel(memory.status)}
                 </span>
               </header>
               <p>{memory.value}</p>
@@ -250,10 +250,11 @@ export function MemoryPanel({
               )}
               <small>来源：{memory.source} · 更新：{new Date(memory.updatedAt).toLocaleString("zh-CN")} · 置信度 {memory.confidence.toFixed(2)}</small>
               <div className="goal-actions">
-                {memory.status !== "superseded" && (
+                {memory.archivedAt && <small>旧版本可能跨作用域保存此记忆，原文已保留但不参与召回。确认来源后可手动在正确范围新建。</small>}
+                {!memory.archivedAt && memory.status !== "superseded" && (
                   <button type="button" onClick={() => { setEditing(memory); setSuperseding(null); setKeyValue(memory.key); setContent(memory.value); }}><Pencil size={13} /> 编辑</button>
                 )}
-                {memory.status === "accepted" && (
+                {!memory.archivedAt && memory.status === "accepted" && (
                   <button type="button" onClick={() => { setSuperseding(memory); setEditing(null); setKeyValue(memory.key); setContent(memory.value); }}><RefreshCw size={13} /> 替代</button>
                 )}
                 <button type="button" onClick={() => {

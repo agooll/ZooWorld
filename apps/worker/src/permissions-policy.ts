@@ -107,10 +107,10 @@ export function classifyApprovalCategory(input: {
   const { tool, summary, descriptor, cTool } = input;
   const lowerTool = tool.trim().toLowerCase();
 
-  if (cTool === "ask_bot" || cTool === "manage_room" || /^(?:ask_bot|manage_room|delegate|subagent|task)$/i.test(lowerTool)) {
+  if (cTool === "ask_bot" || cTool === "manage_room" || cTool === "create_bot" || cTool === "delete_bot" || /^(?:ask_bot|manage_room|delegate|subagent|task)$/i.test(lowerTool)) {
     return "agent_delegation";
   }
-  if (cTool === "ask_user" || cTool === "check_back" || cTool === "wait_until" || cTool === "todo_update") {
+  if (cTool === "ask_user" || cTool === "check_back" || cTool === "wait_until" || cTool === "todo_update" || cTool === "manage_skill") {
     return "read_messages";
   }
   if (isDocumentTool(cTool) || cTool === "memory_search" || cTool === "read_handoff" || cTool === "list_bots") {
@@ -223,9 +223,25 @@ export function evaluateApprovalPolicy(input: {
     cTool: input.cTool,
   });
 
+  // Memory calls remain bound to the current turn and exact args digest; authorization of the call is separate from acceptance of a conflicting memory.
+  if(input.cTool==="memory_search"||input.cTool==="memory_propose"){
+    const effective=resolveEffectivePermissions(input);
+    if(effective[category]==="never"|| (input.room?.settings?.enabledConnectors && !input.room.settings.enabledConnectors.includes(input.cTool)))return {action:"deny",category,reason:"memory_permission_denied"};
+    if(input.memberReadonly&&input.cTool==="memory_propose")return {action:"deny",category,reason:"readonly_member_memory_write_denied"};
+    return {action:"auto_allow",category,autoReason:input.cTool==="memory_search"?"safe_read":"policy_always"};
+  }
+
   // ask_user / check_back / wait_until / todo_update 为内部注意力卸载/进度工具，不改外部工作区，直接放行
   if (isDocumentTool(input.cTool) || input.cTool === "ask_user" || input.cTool === "check_back" || input.cTool === "wait_until" || input.cTool === "todo_update") {
     return { action: "auto_allow", category, autoReason: "safe_read" };
+  }
+  if (input.cTool === "manage_skill") {
+    if (input.memberReadonly) return { action: "deny", category, reason: "readonly_member_skill_write_denied" };
+    return { action: "auto_allow", category, autoReason: "policy_always" };
+  }
+
+  if (input.cTool === "delete_bot" || (input.cTool === "manage_room" && input.summary.startsWith("群聊操作 delete")) || (input.cTool === "schedule_routine" && input.summary.startsWith("管理定时任务 (delete)"))) {
+    return { action:"ask", category, reason:"永久删除团队数据必须逐次人工确认，不适用自动放行" };
   }
 
   // OpenMausBot 风格「完全放行（Full access）」：若启用 Sentinel 红线，则对外发/强推删库/付款仍强制弹确认卡。

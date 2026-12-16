@@ -277,12 +277,14 @@ export function useThreadActions(opts: ThreadActionsOptions) {
 
   const loadModelEfforts = useCallback(
     async (model: string) => {
-      if (!model || isDirectModelId(model)) return;
-      const catalog = engine?.models.find((item) => item.id === model)?.efforts;
+      if (!model) return;
+      const info = engine?.models.find((item) => item.id === model);
+      const catalog = info?.efforts;
       if (catalog && catalog.length > 0) {
-        setEffortsByModel((current) => ({ ...current, [model]: { options: catalog } }));
+        setEffortsByModel((current) => ({ ...current, [model]: { options: catalog, current: info?.effortDefault } }));
         return;
       }
+      if (isDirectModelId(model)) return;
       if (effortsByModel[model]?.options?.length) return;
       if (effortProbesInFlight.current.has(model)) return;
       effortProbesInFlight.current.add(model);
@@ -312,9 +314,23 @@ export function useThreadActions(opts: ThreadActionsOptions) {
     [effortsByModel, engine],
   );
 
+  const ensureActiveThreadId = useCallback(async (): Promise<string | undefined> => {
+    if (activeThreadIdRef.current) return activeThreadIdRef.current;
+    try {
+      const { thread } = await api.createThread(activeBot?.id);
+      setThreads((current) => upsertThread(current, thread));
+      activeThreadIdRef.current = thread.id;
+      await selectThread(thread.id);
+      return thread.id;
+    } catch (error) {
+      notify(readableError(error, "新会话创建失败，无法保存配置。"));
+      return undefined;
+    }
+  }, [activeBot?.id, activeThreadIdRef, notify, selectThread, setThreads]);
+
   const changeModel = useCallback(
     async (model: string, scope: ModelScope = "thread") => {
-      const threadId = activeThreadIdRef.current;
+      const threadId = await ensureActiveThreadId();
       if (!threadId) return;
       try {
         const hadEffort = Boolean(activeThread?.effort);
@@ -336,7 +352,7 @@ export function useThreadActions(opts: ThreadActionsOptions) {
         throw error;
       }
     },
-    [activeBot?.name, activeThread?.effort, activeThreadIdRef, engine?.models, loadModelEfforts, notify, setBot, setBots, setThreads],
+    [activeBot?.name, activeThread?.effort, engine?.models, ensureActiveThreadId, loadModelEfforts, notify, setBot, setBots, setThreads],
   );
 
   const followBotModel = useCallback(async () => {
@@ -353,7 +369,7 @@ export function useThreadActions(opts: ThreadActionsOptions) {
   }, [activeThreadIdRef, notify, setThreads]);
 
   const changeEffort = useCallback(async (effort: string | null) => {
-    const threadId = activeThreadIdRef.current;
+    const threadId = await ensureActiveThreadId();
     if (!threadId) return;
     try {
       const { thread } = await api.updateEffort(threadId, effort);
@@ -362,13 +378,13 @@ export function useThreadActions(opts: ThreadActionsOptions) {
       notify(readableError(error, "推理档位切换失败。"));
       throw error;
     }
-  }, [activeThreadIdRef, notify, setThreads]);
+  }, [ensureActiveThreadId, notify, setThreads]);
 
   useEffect(() => {
-    if (!activeThread || !effectiveModel || isDirectModelId(effectiveModel)) return;
+    if (!effectiveModel) return;
     if (effortsByModel[effectiveModel]) return;
     void loadModelEfforts(effectiveModel);
-  }, [activeThread, effectiveModel, effortsByModel, loadModelEfforts]);
+  }, [effectiveModel, effortsByModel, loadModelEfforts]);
 
   useEffect(() => {
     if (!effectiveModel || isDirectModelId(effectiveModel)) return;

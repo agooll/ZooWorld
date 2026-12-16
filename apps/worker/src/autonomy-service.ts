@@ -341,6 +341,7 @@ export async function processDueConditionWaits(host: AutonomyHost, now = Date.no
     }
 
     const res = await evaluateConditionOnce(host, row);
+    if(host.one<Row>("SELECT status FROM condition_waits WHERE id=?",id)?.status!=="waiting"||!host.thread(threadId))continue;
     const nextSawPositive = asNumber(row.saw_positive, 0) === 1 || res.positive === true ? 1 : 0;
     if (res.matched) {
       if (thread.activeTurnId || host.hasQueuedTurns(threadId) || !host.daemonStatus().online) {
@@ -615,4 +616,22 @@ export function preemptStuckBackgroundTurnsForUser(
     }
   }
   return count;
+}
+
+/** Removing a member or bot revokes its pending future wakeups. */
+export function cancelBotWakeups(host:Pick<AutonomyHost,"sql"|"query"|"one"|"publish">,botId:string,roomId?:string):void{
+  const scope=roomId?" AND room_id=?":"";
+  const args=roomId?[botId,roomId]:[botId];
+  for(const row of host.query<Row>("SELECT id FROM check_backs WHERE bot_id=? AND status IN ('pending','firing')"+scope,...args)){
+    const id=asString(row.id);
+    host.sql.exec("UPDATE check_backs SET status='cancelled',starting_at=NULL,error='机器人已移除' WHERE id=?",id);
+    const current=host.one<Row>("SELECT * FROM check_backs WHERE id=?",id);
+    if(current)host.publish("checkback.upsert",{checkBack:checkBackFromRow(current)});
+  }
+  for(const row of host.query<Row>("SELECT id FROM condition_waits WHERE bot_id=? AND status='waiting'"+scope,...args)){
+    const id=asString(row.id);
+    host.sql.exec("UPDATE condition_waits SET status='cancelled',last_error='机器人已移除' WHERE id=?",id);
+    const current=host.one<Row>("SELECT * FROM condition_waits WHERE id=?",id);
+    if(current)host.publish("wait.upsert",{wait:conditionWaitFromRow(current)});
+  }
 }

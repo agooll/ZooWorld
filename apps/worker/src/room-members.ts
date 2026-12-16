@@ -8,6 +8,7 @@ import type {
   ThreadInfo,
 } from "../../../packages/protocol/src/index.ts";
 import { ACTIVE_TURNS, asString, jsonResponse, type FinishTurnOptions, type Row } from "./do-utils.ts";
+import { cancelBotWakeups } from "./autonomy-service.ts";
 import { roomById, roomError, roomMembers, type RoomQueryHost } from "./room-queries.ts";
 
 export interface RoomMemberHost extends RoomQueryHost {
@@ -84,6 +85,7 @@ export function removeRoomMember(host: RoomMemberHost, roomId: string, botId: st
   host.sql.exec("UPDATE rooms SET updated_at = ?, version = version + 1 WHERE id = ?", now, roomId);
   // C3：目标被移出房间后，未完成异步任务立即失败/停止，结果不投递。
   host.cancelBotTasksForTarget(roomId, botId, "MEMBERSHIP_REVOKED");
+  cancelBotWakeups(host,botId,roomId);
   // 移出成员时收敛该房间全部话题下的活动普通聊天轮：按持久化 daemonId/connectionEpoch 定向取消并落终态，保留部分输出。
   const roomThreadRows = host.query<Row>(
     "SELECT id FROM threads WHERE room_id = ? OR id = ?",

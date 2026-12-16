@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { stableStringify } from "../../../packages/protocol/src/index.ts";
+import { stableStringify, DEFAULT_GLOBAL_PERMISSIONS } from "../../../packages/protocol/src/index.ts";
 import { handleCToolCall } from "../src/c-tools-handler.ts";
 import { createMemory, decideMemory } from "../src/memory-commands.ts";
 import {
@@ -332,4 +332,93 @@ test("memory_propose with scope=user accepts immediately in direct chat and is v
   assert.equal(replies[0].result.status, "accepted");
   assert.equal(replies[0].result.scope, "user");
   assert.equal(memoriesForThread(h.memQueryHost, "t-new", "b-new").some((m) => m.key === "用户昵称" && m.value === "阿宇"), true);
+});
+
+test("room profile extraction cannot publish a group nickname to other rooms or direct chats",()=>{
+  const h=createExtractionHarness();
+  enqueueUserProfileExtractionIfApplicable(h.extractorHost,{sourceEventId:"room-private-profile",threadId:"t-r1",botId:"b1",userText:"我叫项目代号银狐，请记住"});
+  processMemoryExtractionJobs(h.extractorHost);
+  assert.ok(h.query("SELECT * FROM memories WHERE status='accepted' AND scope='room' AND room_id='r1'").some(m=>m.value.includes("银狐")));
+  assert.equal(memoriesForThread(h.memQueryHost,"t-r2","b-other").some(m=>m.value.includes("银狐")),false);
+});
+test("ordinary memory gateway approvals are automatic without granting access when disabled",async()=>{
+  const {evaluateApprovalPolicy}=await import("../src/permissions-policy.ts");
+  for(const tool of ["memory_search","memory_propose"])assert.equal(evaluateApprovalPolicy({tool,cTool:tool,summary:"memory",approvalMode:"ask"}).action,"auto_allow");
+  assert.equal(evaluateApprovalPolicy({tool:"memory_propose",cTool:"memory_propose",summary:"memory",approvalMode:"ask",globalPermissions:{...DEFAULT_GLOBAL_PERMISSIONS,connector:"never"}}).action,"deny");
+});
+test("LLM memory batches never mix room text and direct text and never relabel room facts as shared",async()=>{
+  const h=createExtractionHarness();
+  const {bufferTurnForLlmMemoryCapture,flushLlmMemoryCapture}=await import("../src/memory-llm.ts");
+  const {createAutonomyWaits,resolveAutonomyWait}=await import("../src/autonomy-waits.ts");
+  const waits=createAutonomyWaits(),prompts=[];
+  const host={...h.extractorHost,metaGet:h.metaGet,metaSet:h.metaSet,daemonStatus:()=>({online:true}),autonomyWaits:waits,scheduleAlarm:async()=>{},sendToDaemon:m=>{
+    prompts.push(m.prompt);
+    const room=m.prompt.includes("群内项目代号银狐");
+    resolveAutonomyWait(waits.memoryExtract,m.requestId,{ok:true,candidates:room?[{key:"项目代号",value:"群内项目代号银狐",scope:"user",category:"project",evidenceQuote:"群内项目代号银狐"}]:[{key:"语言",value:"我习惯使用中文回答",scope:"user",category:"about_you",evidenceQuote:"我习惯使用中文回答"}]});return true;
+  }};
+  bufferTurnForLlmMemoryCapture(host,{threadId:"t-r1",botId:"b1",roomId:"r1",userText:"群内项目代号银狐",assistantText:"收到",createdAt:Date.now()});
+  bufferTurnForLlmMemoryCapture(host,{threadId:"t1",botId:"b1",userText:"我习惯使用中文回答",assistantText:"收到",createdAt:Date.now()});
+  await flushLlmMemoryCapture(host,{force:true});
+  assert.equal(prompts.some(p=>p.includes("群内项目代号银狐")&&p.includes("我习惯使用中文回答")),false);
+  assert.equal(h.one("SELECT scope FROM memories WHERE key='项目代号'")?.scope,"room");
+  assert.equal(h.one("SELECT scope FROM memories WHERE key='语言'")?.scope,"user");
+});
+
+test("legacy repair moves proven room records out of shared memory, leaves personal manual notes intact, and is idempotent",async()=>{
+  const h=createExtractionHarness(),now=Date.now();
+  const {repairLegacyMemoryScopes}=await import("../src/memory-scope-repair.ts");
+  h.metaSet("memory_scope_isolation_v2",null);
+  h.sql.exec("INSERT INTO memories(id,bot_id,scope,thread_id,status,key,value,source,source_ref,confidence,tags,created_at,updated_at) VALUES ('leak','b1','user','t-r1','accepted','项目代号','银狐','extraction','room-event:profile:user_name',1,'[]',?,?),('personal','b1','user',NULL,'accepted','称呼','阿宇','manual',NULL,1,'[]',?,?)",now,now,now,now);
+  h.sql.exec("INSERT INTO messages(id,thread_id,role,text,thought,tools,created_at) VALUES ('room-evidence','t-r1','user','群内限定的项目代号雪豹','','[]',?)",now);
+  h.sql.exec("INSERT INTO memories(id,bot_id,scope,thread_id,status,key,value,source,source_ref,evidence_quote,confidence,tags,created_at,updated_at) VALUES ('mixed','b1','user','t1','accepted','其他代号','雪豹','llm_capture','t1','群内限定的项目代号雪豹',1,'[]',?,?)",now,now);
+  const host={sql:h.sql,one:h.one,query:h.query,metaGet:h.metaGet,metaSet:h.metaSet};
+  const result=repairLegacyMemoryScopes(host,now);
+  assert.equal(result.moved,2);
+  assert.equal(h.one("SELECT scope,room_id FROM memories WHERE id='leak'").scope,"room");
+  assert.equal(h.one("SELECT room_id FROM memories WHERE id='mixed'").room_id,"r1");
+  assert.equal(h.one("SELECT scope FROM memories WHERE id='personal'").scope,"user");
+  assert.equal(memoriesForThread(h.memQueryHost,"t-r2","b-other").some(m=>m.id==="leak"||m.id==="mixed"),false);
+  assert.equal(memoriesForThread(h.memQueryHost,"t-r1","b1").some(m=>m.id==="leak"),true);
+  assert.equal(repairLegacyMemoryScopes(host,now).moved,0);
+});
+test("nightly memory extraction excludes room messages and rejects group-derived shared candidates",async()=>{
+  const h=createExtractionHarness(),now=Date.now();
+  const {runScheduledMemoryDream}=await import("../src/memory-llm.ts");
+  const {createAutonomyWaits,resolveAutonomyWait}=await import("../src/autonomy-waits.ts");
+  h.sql.exec("INSERT INTO messages(id,thread_id,role,text,thought,tools,created_at) VALUES ('g-msg','t-r1','user','群内工作代号为青龙','','[]',?),('d-msg','t1','user','我习惯使用中文回答','','[]',?)",now,now);
+  const waits=createAutonomyWaits();
+  const host={...h.extractorHost,metaGet:h.metaGet,metaSet:h.metaSet,autonomyWaits:waits,daemonStatus:()=>({online:true}),scheduleAlarm:async()=>{},sendToDaemon:m=>{
+    assert.equal(m.prompt.includes("群内工作代号为青龙"),false);
+    resolveAutonomyWait(waits.memoryDream,m.requestId,{ok:true,learned:[{key:"泄露代号",value:"青龙",scope:"user",category:"project",evidenceQuote:"群内工作代号为青龙"},{key:"语言偏好",value:"我习惯使用中文回答",scope:"user",category:"about_you",evidenceQuote:"我习惯使用中文回答"}],outdated:[],ideas:[]});return true;
+  }};
+  const result=await runScheduledMemoryDream(host,{force:true,now});
+  assert.equal(result.status,"completed");
+  assert.equal(h.one("SELECT id FROM memories WHERE key='泄露代号'"),undefined);
+  assert.equal(h.one("SELECT scope FROM memories WHERE key='语言偏好'").scope,"user");
+});
+
+test("automatic room tool writes are scoped, idempotent and only a genuine conflict enters review",()=>{
+  const h=createExtractionHarness(),now=Date.now(),turnId="room-memory-turn";
+  h.sql.exec("INSERT INTO turns(id,thread_id,bot_id,status,model,daemon_id,daemon_generation,session_id,c_tools_json,created_at) VALUES (?, 't-r1','b1','running','pi:p1/test','d1',1,'pi:s1',?,?)",turnId,JSON.stringify(['memory_propose']),now);
+  const replies=[];
+  const ctx={...h.cmdHost,cToolNamesForRow:()=>["memory_propose"],approvalById:()=>({auto:true}),turnFromRow:r=>({id:r.id,threadId:r.thread_id,botId:r.bot_id,status:r.status,model:r.model,createdAt:r.created_at}),recordTrace:()=>true,replyToolCall:(_id,_b,p)=>replies.push(p),rejectToolCall:(_m,_b,code,error)=>replies.push({ok:false,code,error}),memoriesForThread:(tid,bid)=>memoriesForThread(h.memQueryHost,tid,bid),botTaskByChildTurn:()=>undefined,roomMemberRows:()=>[],memory:id=>memoriesForThread(h.memQueryHost,"t-r1","b1").find(m=>m.id===id)};
+  const call=(id,value)=>{
+    const args={key:"当前项目代号",value,scope:"user"};
+    const digest=createHash("sha256").update(stableStringify(args)).digest("hex");
+    h.sql.exec("INSERT INTO approvals(id,turn_id,thread_id,tool,summary,options_json,status,decision,args_digest,daemon_id,daemon_generation,created_at,auto) VALUES (?,?,'t-r1','memory_propose','记忆保存','[]','allowed','allow',?,'d1',1,?,1)",id,turnId,digest,now);
+    handleCToolCall(ctx,{type:"tool.call",requestId:"req-"+id,turnId,tool:"memory_propose",args,sessionId:"pi:s1"},{daemonId:"d1",connectionEpoch:1});
+    return replies.at(-1);
+  };
+  const first=call("a","雪豹");
+  assert.equal(first.ok,true);
+  assert.equal(first.result.scope,"room");
+  assert.equal(first.result.status,"accepted");
+  assert.equal(call("b","雪豹").result.duplicate,true);
+  const conflict=call("c","灰狼");
+  assert.equal(conflict.result.status,"proposed");
+  assert.equal(call("d","灰狼").result.duplicate,true);
+  assert.equal(h.query("SELECT id FROM memories WHERE key='当前项目代号'").length,2);
+  assert.equal(memoriesForThread(h.memQueryHost,"t1","b1").some(m=>m.key==="当前项目代号"),false);
+  assert.equal(memoriesForThread(h.memQueryHost,"t-r2","b-other").some(m=>m.key==="当前项目代号"),false);
+  assert.equal(memoriesForThread(h.memQueryHost,"t-r1","b1").find(m=>m.key==="当前项目代号").value,"雪豹");
 });

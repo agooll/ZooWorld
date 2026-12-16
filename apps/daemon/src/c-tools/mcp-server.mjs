@@ -110,16 +110,22 @@ const toolDefinitions = {
     inputSchema: {
       type: "object",
       properties: {
-        name: { type: "string", minLength: 1, maxLength: 60 },
-        roleDescription: { type: "string", minLength: 1, maxLength: 240, description: "Short role summary, e.g. '前端测试工程师 · 负责端到端核验'." },
+        name: { type: "string", minLength: 1, maxLength: 40, description:"1-40 Chinese/Latin letters, numbers, hyphen or underscore; no spaces or @." },
+        roleDescription: { type: "string", minLength: 1, maxLength: 200, description: "Short role summary, e.g. '前端测试工程师 · 负责端到端核验'." },
         instructions: { type: "string", minLength: 1, maxLength: 4000, description: "System prompt and boundaries for this new bot." },
         model: { type: "string", minLength: 1, maxLength: 160, description: "Optional model ID from list_bots; omit to use default." },
-        avatar: { type: "string", minLength: 1, maxLength: 160 },
+        avatar: { type: "string", minLength: 1, maxLength: 128 },
       },
       required: ["name", "roleDescription", "instructions"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  },
+  delete_bot: {
+    name: "delete_bot",
+    description: "Permanently delete one non-system bot by exact name or ID, only from the main assistant's direct conversation and after individual user approval. Existing conversations and coordinator references are protected. Call list_bots first.",
+    inputSchema: { type:"object", properties:{ target:{type:"string",minLength:1,maxLength:128} }, required:["target"], additionalProperties:false },
+    annotations:{ readOnlyHint:false, destructiveHint:true, idempotentHint:false },
   },
   ask_model: {
     name: "ask_model",
@@ -171,12 +177,12 @@ const toolDefinitions = {
     inputSchema: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["create", "rename", "set_announcement", "add_members", "remove_members", "new_topic"] },
-        room: { type: "string", minLength: 1, maxLength: 128, description: "Target room ID or exact title (required for all actions except create)." },
+        action: { type: "string", enum: ["create", "rename", "set_announcement", "add_members", "remove_members", "new_topic", "set_coordinator", "archive", "restore", "delete"] },
+        room: { type: "string", minLength: 1, maxLength: 128, description: "Target room ID or exact title (required outside current room; required for delete)." },
         name: { type: "string", minLength: 1, maxLength: 100, description: "create/rename/new_topic: display title." },
         templateId: { type: "string", minLength: 1, maxLength: 80, description: "Optional built-in template ID from list_bots for action=create." },
         members: { type: "array", items: { type: "string", minLength: 1, maxLength: 100 }, minItems: 1, maxItems: 20, description: "Bot IDs or exact names (for create, add_members, remove_members)." },
-        coordinator: { type: "string", minLength: 1, maxLength: 100, description: "Optional coordinator bot ID or name for action=create." },
+        coordinator: { type: "string", minLength: 1, maxLength: 100, description: "Coordinator bot ID or name for create or set_coordinator." },
         announcement: { type: "string", maxLength: 4000, description: "Shared duties/rules charter all room members must follow." },
         autoReplies: { type: "integer", minimum: -1, maximum: 100, description: "Max automatic handoff rounds between members (-1 for unlimited Boost, 0..100)." },
         routingMode: { type: "string", enum: ["smart", "coordinator"] },
@@ -184,7 +190,7 @@ const toolDefinitions = {
       required: ["action"],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
   },
   check_back: {
     name: "check_back",
@@ -227,13 +233,17 @@ const toolDefinitions = {
     inputSchema: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["create", "list", "pause", "resume", "delete"] },
+        action: { type: "string", enum: ["create", "list", "pause", "resume", "run_now", "delete"] },
         id: { type: "string" },
         name: { type: "string", minLength: 1, maxLength: 100 },
         prompt: { type: "string", minLength: 1, maxLength: 4000 },
         cron: { type: "string" },
         timezone: { type: "string" },
         notifyMode: { type: "string", enum: ["always", "on_change", "on_attention", "never"] },
+        scheduleMode: {type:"string",enum:["cron","once"]},
+        runAt: {type:"number",description:"Unix epoch milliseconds for one-shot or rescheduling a paused one-shot."},
+        model: {type:"string"},
+        boostMode: {type:"boolean"},
       },
       required: ["action"],
       additionalProperties: false,
@@ -265,6 +275,26 @@ const toolDefinitions = {
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  manage_skill: {
+    name: "manage_skill",
+    description: "Create, update, toggle, list, or delete reusable custom skills for the current bot (or room-specific skill overrides). Newly created skills immediately appear as switches in the bot's Skills tab.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list", "create", "update", "toggle", "delete"] },
+        name: { type: "string", minLength: 1, maxLength: 80, description: "Skill display name (required for create; can also identify a skill for update/toggle/delete)" },
+        description: { type: "string", maxLength: 220, description: "Short one-line summary shown in the Skills switch list" },
+        instructions: { type: "string", minLength: 1, maxLength: 8000, description: "Detailed reusable SOP, checklist, or constraints injected into context when enabled" },
+        enabled: { type: "boolean", description: "Whether the skill switch is enabled (defaults to true on create)" },
+        skillId: { type: "string", maxLength: 120, description: "Target skill ID for update/toggle/delete" },
+        scope: { type: "string", enum: ["bot", "room"], description: "bot (default): save to the bot's own Skills tab; room: save only as an override in the current room" },
+        targetBot: { type: "string", maxLength: 80, description: "Optional bot ID or name (only allowed in direct chat with the system bot)" },
+      },
+      required: ["action"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
   },
 };
 

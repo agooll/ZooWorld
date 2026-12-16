@@ -341,7 +341,6 @@ test("Item 01: finds old release_check_command behind 1000 newer memories across
   const proposedRes = createMemory(h.memHost, { threadId: "t-room-1", botId: "bot-dev", scope: "room", key: "qa_gate", value: "must run light+dark" });
   assert.equal(proposedRes.status, 201);
   const proposedId = JSON.parse(JSON.stringify(h.one("SELECT id FROM memories WHERE key = 'qa_gate'"))).id;
-  assert.equal(searchVisibleMemoriesForThread(h.memHost, { threadId: "t-room-1", executingBotId: "bot-dev", query: "qa_gate" }).selected.length, 0);
-  decideMemory(h.memHost, proposedId, { decision: "accept" });
+  assert.equal(h.one("SELECT status FROM memories WHERE id=?",proposedId).status,"accepted");
   assert.equal(searchVisibleMemoriesForThread(h.memHost, { threadId: "t-room-1", executingBotId: "bot-dev", query: "qa_gate" }).selected[0]?.key, "qa_gate");
 });

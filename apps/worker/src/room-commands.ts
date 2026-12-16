@@ -15,7 +15,7 @@ import type {
   ThreadInfo,
 } from "../../../packages/protocol/src/index.ts";
 import { ACTIVE_TURNS, asString, jsonResponse, type FinishTurnOptions, type Row } from "./do-utils.ts";
-import { deleteGoalBudgetLedgerForThreads } from "./goal-budget.ts";
+import { deleteThreadOwnedRecords } from "./thread-owned-records.ts";
 import { deleteRoomMemoryTerms } from "./memory-index.ts";
 import { isRoomMember, roomById, roomError, type RoomQueryHost } from "./room-queries.ts";
 import { DEFAULT_ROOM_CONNECTORS, defaultRoomSettings, parseRoomSettings, type BotSettingsPayload } from "./room-settings.ts";
@@ -405,6 +405,7 @@ export function deleteRoom(host: RoomCommandHost, roomId: string): Response {
     }
   }
   host.runTx(() => {
+    deleteThreadOwnedRecords(host.sql,threadIds);
     for (const tid of threadIds) {
       host.sql.exec("DELETE FROM send_receipts WHERE thread_id = ?", tid);
       host.sql.exec("DELETE FROM room_bot_session_messages WHERE thread_id = ?", tid);
@@ -418,7 +419,6 @@ export function deleteRoom(host: RoomCommandHost, roomId: string): Response {
       host.sql.exec("DELETE FROM turns WHERE thread_id = ?", tid);
       host.sql.exec("DELETE FROM threads WHERE id = ?", tid);
     }
-    deleteGoalBudgetLedgerForThreads(host.sql, threadIds);
     deleteRoomMemoryTerms(host.sql, roomId);
     host.sql.exec("DELETE FROM memories WHERE room_id = ?", roomId);
     host.sql.exec("DELETE FROM saved_plans WHERE room_id = ?", roomId);

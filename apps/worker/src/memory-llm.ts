@@ -1,3 +1,4 @@
+import { memoryOrigin, memoryScopeIdentity, isExplicitUserSharedStatement, SAFE_SHARED_MEMORY_SQL } from "./memory-scope.ts";
 import type {
   CloudToDaemon,
   DaemonStatus,
@@ -74,6 +75,28 @@ export function bufferTurnForLlmMemoryCapture(
   return queue.length;
 }
 
+// Only unambiguous personal statements/preferences may become cross-bot user memory.
+function isExplicitSharedPreference(quote:string,category:MemoryCategory):boolean{
+  return (category==="about_you"||category==="prohibition"||category==="fact") && isExplicitUserSharedStatement(quote);
+}
+
+function saveGroundedMemory(host:MemoryLlmHost,input:{scope:MemoryInfo["scope"];botId:string;threadId:string;roomId?:string;key:string;value:string;category:MemoryCategory;quote:string;expiresAt:number|null;source:string;now:number}):boolean{
+  const owner=memoryScopeIdentity({scope:input.scope,bot_id:input.botId,thread_id:input.threadId,room_id:input.roomId});
+  if(!owner)return false;
+  const rows=host.query<Row>("SELECT * FROM memories WHERE LOWER(TRIM(key))=LOWER(TRIM(?)) AND status IN ('accepted','proposed','rejected') AND archived_at IS NULL",input.key).filter(row=>memoryScopeIdentity(row)===owner);
+  if(rows.some(row=>asString(row.value).trim()===input.value)||rows.some(row=>row.status==="proposed"))return false;
+  const conflict=rows.find(row=>row.status==="accepted");
+  const id=crypto.randomUUID(),status=conflict?"proposed":"accepted";
+  host.sql.exec(`INSERT INTO memories(id,bot_id,scope,thread_id,room_id,status,key,value,source,source_ref,confidence,tags,category,expires_at,evidence_quote,supersedes_id,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,0.9,?,?,?,?,?,?,?)`,id,input.botId,input.scope,input.threadId,input.roomId??null,status,input.key,input.value,input.source,input.threadId,JSON.stringify([input.source]),input.category,input.expiresAt,input.quote.slice(0,240),conflict?.id??null,input.now,input.now);
+  const mem=memoryById(host,id);
+  if(!mem)return false;
+  syncMemorySearchIndex(host.sql,mem);
+  if(status==="accepted")bumpMemoryVersionFor(host,mem);
+  host.publish("memory.upsert",{memory:mem});
+  return true;
+}
+
 export async function flushLlmMemoryCapture(
   host: MemoryLlmHost,
   options: { force?: boolean; now?: number } = {},
@@ -89,77 +112,47 @@ export async function flushLlmMemoryCapture(
   }
   if (!host.daemonStatus().online) return { processed: 0, saved: 0 };
 
-  // 先取出清空，避免并发重复提炼
-  host.metaSet(LLM_BUFFER_META_KEY, []);
-  const batch = queue.slice(-8);
-  const userTexts = batch.map((b) => b.userText);
-  const transcript = batch
-    .map((b, i) => `[对话 ${i + 1}]\n用户: ${b.userText}\n助手: ${b.assistantText}`)
-    .join("\n\n");
-
-  const requestId = crypto.randomUUID();
-  const res: MemoryExtractResult = await awaitAutonomyWait(
-    host.autonomyWaits.memoryExtract,
-    requestId,
-    18_000,
-    () => ({ ok: false, candidates: [], error: "记忆提炼超时" }),
-    () => host.sendToDaemon({ type: "memory.extract.request", requestId, prompt: transcript }),
-  );
-  if (!res.ok || res.candidates.length === 0) return { processed: batch.length, saved: 0 };
-
-  let saved = 0;
-  const anchor = batch[batch.length - 1]!;
-  const existing = host.query<Row>("SELECT id, key, value, scope FROM memories WHERE status = 'accepted' AND archived_at IS NULL LIMIT 150");
-
-  for (const cand of res.candidates.slice(0, 6)) {
-    const key = cand.key.trim().slice(0, 80);
-    const value = cand.value.trim().slice(0, 600);
-    const quote = cand.evidenceQuote.trim();
-    if (!key || !value) continue;
-    if (!statedInConversation(userTexts, quote)) continue;
-
-    const dup = existing.some((row) =>
-      asString(row.key).trim().toLowerCase() === key.toLowerCase()
-      && hasCompatibleQualifiers(asString(row.value), value),
-    );
-    if (dup) continue;
-
-    const category = classifyMemoryCategory(key, value, cand.category);
-    const expiresAt = category === "ephemeral"
-      ? now + Math.max(1, Math.min(30, cand.ttlDays ?? 7)) * 86_400_000
-      : null;
-    const scope = anchor.roomId ? "room" : (cand.scope === "user" || cand.scope === "global" || cand.scope === "thread" ? cand.scope : "user");
-    const status = scope === "room" ? "proposed" : "accepted";
-    const id = crypto.randomUUID();
-    host.sql.exec(
-      `INSERT INTO memories(
-         id, bot_id, scope, thread_id, room_id, status, key, value, source, source_ref,
-         confidence, tags, category, expires_at, evidence_quote, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'llm_capture', ?, 0.9, '["llm"]', ?, ?, ?, ?, ?)`,
-      id,
-      anchor.botId,
-      scope,
-      anchor.threadId,
-      anchor.roomId ?? null,
-      status,
-      key,
-      value,
-      anchor.threadId,
-      category,
-      expiresAt,
-      quote.slice(0, 240),
-      now,
-      now,
-    );
-    const mem = memoryById(host, id);
-    if (mem) {
-      syncMemorySearchIndex(host.sql, mem);
-      if (status === "accepted") bumpMemoryVersionFor(host, mem);
-      host.publish("memory.upsert", { memory: mem });
-      saved += 1;
+  // Partition by persisted source thread, executing bot, and room BEFORE any extraction.
+  // A model never sees another conversation in this request.
+  const groups=new Map<string,BufferedTurn[]>();
+  for(const item of queue){
+    const origin=memoryOrigin(host.thread,item.threadId);
+    if(!origin || (item.roomId&&item.roomId!==origin.roomId))continue;
+    if(origin.roomId&&!host.one("SELECT 1 FROM room_members WHERE room_id=? AND bot_id=? AND removed_at IS NULL",origin.roomId,item.botId))continue;
+    const key=JSON.stringify([item.threadId,item.botId,origin.roomId??null]);
+    const group=groups.get(key)??[];
+    group.push({...item,roomId:origin.roomId});
+    groups.set(key,group);
+  }
+  const selected=[...groups.values()].slice(0,3).map(group=>group.slice(0,8));
+  // Store remainder before awaiting; newly buffered messages are never erased by completion.
+  const selectedIds=new Set(selected.flat().map(item=>JSON.stringify([item.threadId,item.botId,item.createdAt,item.userText])));
+  const remaining=[...groups.values()].flat().filter(item=>!selectedIds.has(JSON.stringify([item.threadId,item.botId,item.createdAt,item.userText])));
+  host.metaSet(LLM_BUFFER_META_KEY,remaining);
+  let saved=0,count=0;
+  for(const batch of selected){
+    const anchor=batch[0]!;
+    const origin=memoryOrigin(host.thread,anchor.threadId);
+    if(!origin)continue;
+    const userTexts=batch.map(item=>item.userText);
+    const transcript=batch.map((item,i)=>"[对话 "+(i+1)+"]\n用户: "+item.userText+"\n助手: "+item.assistantText).join("\n\n");
+    const requestId=crypto.randomUUID();
+    const res:MemoryExtractResult=await awaitAutonomyWait(host.autonomyWaits.memoryExtract,requestId,18000,()=>({ok:false,candidates:[],error:"记忆提炼超时"}),()=>host.sendToDaemon({type:"memory.extract.request",requestId,prompt:transcript}));
+    count+=batch.length;
+    const after=memoryOrigin(host.thread,anchor.threadId);
+    if(!res.ok||!after||after.roomId!==origin.roomId||after.direct!==origin.direct)continue;
+    if(after.roomId&&!host.one("SELECT 1 FROM room_members WHERE room_id=? AND bot_id=? AND removed_at IS NULL",after.roomId,anchor.botId))continue;
+    for(const cand of res.candidates.slice(0,6)){
+      const key=cand.key.trim().slice(0,80),value=cand.value.trim().slice(0,600),quote=cand.evidenceQuote.trim();
+      if(!key||!value||!statedInConversation(userTexts,quote)||!passesDreamGrounding(value,userTexts.join("\n")))continue;
+      const category=classifyMemoryCategory(key,value,cand.category);
+      const scope=after.roomId?"room":after.direct&&cand.scope==="user"&&isExplicitSharedPreference(quote,category)?"user":after.direct&&cand.scope==="global"?"global":"thread";
+      const expiresAt=category==="ephemeral"?now+Math.max(1,Math.min(30,cand.ttlDays??7))*86400000:null;
+      if(saveGroundedMemory(host,{scope,botId:anchor.botId,threadId:anchor.threadId,roomId:after.roomId,key,value,category,quote,expiresAt,source:"llm_capture",now}))saved++;
     }
   }
-  return { processed: batch.length, saved };
+  if(remaining.length)void host.scheduleAlarm();
+  return {processed:count,saved};
 }
 
 export function listMemoryDreamRuns(
@@ -254,12 +247,11 @@ export async function runScheduledMemoryDream(
     }
 
     const activeMemRows = host.query<Row>(
-      "SELECT id, bot_id, scope, key, value, category FROM memories WHERE status = 'accepted' AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 80",
+      `SELECT id,bot_id,scope,key,value,category FROM memories WHERE status='accepted' AND archived_at IS NULL AND scope='user' AND ${SAFE_SHARED_MEMORY_SQL} ORDER BY updated_at DESC LIMIT 80`,
     );
     const recentMsgs = host.query<Row>(
-      "SELECT thread_id, role, text FROM messages WHERE created_at >= ? ORDER BY created_at DESC LIMIT 40",
-      now - 48 * 3600_000,
-    );
+      "SELECT m.thread_id,m.role,m.text FROM messages m JOIN threads t ON t.id=m.thread_id WHERE m.created_at>=? AND m.role='user' AND t.kind='direct' AND t.room_id IS NULL ORDER BY m.created_at DESC LIMIT 40",now-48*3600_000,
+    ).filter(m=>memoryOrigin(host.thread,asString(m.thread_id))?.direct);
     scannedMemories = activeMemRows.length;
     scannedMessages = recentMsgs.length;
 
@@ -293,37 +285,20 @@ export async function runScheduledMemoryDream(
           const quote = item.evidenceQuote.trim();
           if (!key || !value || !fallbackBotId) continue;
           if (!statedInConversation(userCorpus, quote) || !passesDreamGrounding(value, fullCorpusText)) continue;
-          const dup = activeMemRows.some((m) =>
-            asString(m.key).trim().toLowerCase() === key.toLowerCase() && hasCompatibleQualifiers(asString(m.value), value),
-          );
-          if (dup) continue;
-          const memId = crypto.randomUUID();
-          const cat = classifyMemoryCategory(key, value, item.category);
-          host.sql.exec(
-            `INSERT INTO memories(id, bot_id, scope, status, key, value, source, confidence, tags, category, evidence_quote, created_at, updated_at)
-             VALUES (?, ?, 'user', 'accepted', ?, ?, 'dream_learned', 0.85, '["dream"]', ?, ?, ?, ?)`,
-            memId,
-            fallbackBotId,
-            key,
-            value,
-            cat,
-            quote.slice(0, 240),
-            now,
-            now,
-          );
-          const savedMem = memoryById(host, memId);
-          if (savedMem) {
-            syncMemorySearchIndex(host.sql, savedMem);
-            bumpMemoryVersionFor(host, savedMem);
-            host.publish("memory.upsert", { memory: savedMem });
-            learnedCount += 1;
-          }
+          const matches=recentMsgs.filter(m=>statedInConversation([asString(m.text)],quote));
+          const sources=[...new Set(matches.map(m=>asString(m.thread_id)))];
+          if(sources.length!==1)continue;
+          const origin=memoryOrigin(host.thread,sources[0]!);
+          if(!origin?.direct || !passesDreamGrounding(value,matches.map(m=>asString(m.text)).join("\n")))continue;
+          const cat=classifyMemoryCategory(key,value,item.category);
+          if(saveGroundedMemory(host,{scope:isExplicitSharedPreference(quote,cat)?"user":"thread",botId:origin.thread.botId,threadId:origin.thread.id,key,value,category:cat,quote,expiresAt:null,source:"dream_learned",now}))learnedCount++;
+
         }
 
         const existingProposals = new Set(listMemoryDreams(host, "pending").flatMap((p) => p.sourceIds));
         for (const out of res.outdated.slice(0, 6)) {
           const target = host.one<Row>("SELECT * FROM memories WHERE id = ? AND status = 'accepted'", out.targetMemoryId);
-          if (!target || existingProposals.has(out.targetMemoryId)) continue;
+          if (!target || !activeMemRows.some(m=>m.id===out.targetMemoryId) || existingProposals.has(out.targetMemoryId)) continue;
           if (isKeepWhenUnused({ category: asString(target.category), scope: asString(target.scope), key: asString(target.key), value: asString(target.value) })) {
             continue;
           }

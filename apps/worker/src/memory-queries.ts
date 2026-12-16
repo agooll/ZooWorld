@@ -1,3 +1,4 @@
+import { memoryOrigin, SAFE_SHARED_MEMORY_SQL } from "./memory-scope.ts";
 import type { BotInfo, MemoryInfo, ThreadInfo } from "../../../packages/protocol/src/index.ts";
 import { asNumber, type Row } from "./do-utils.ts";
 import { memoryFromRow } from "./memory-mapping.ts";
@@ -23,7 +24,8 @@ export function memoriesForThread(host: MemoryQueryHost, threadId: string, execu
   if (!thread) return [];
   const botId = executingBotId ?? thread.botId;
   if (!host.botById(botId)) return [];
-  const roomId = thread.roomId;
+  const origin=memoryOrigin(host.thread,threadId);if(!origin)return [];
+  const roomId = origin.roomId;
   const roomVisible = roomId ? host.isRoomMember(roomId, botId) : false;
   const now = Date.now();
   return host.query<Row>(
@@ -32,8 +34,8 @@ export function memoriesForThread(host: MemoryQueryHost, threadId: string, execu
        AND archived_at IS NULL
        AND (expires_at IS NULL OR expires_at > ?)
        AND (
-       scope = 'user'
-       OR (bot_id = ? AND (scope = 'global' OR (scope = 'thread' AND thread_id = ?)))
+       (scope = 'user' AND ${SAFE_SHARED_MEMORY_SQL})
+       OR (bot_id = ? AND ((scope = 'global' AND ${SAFE_SHARED_MEMORY_SQL}) OR (scope = 'thread' AND thread_id = ?)))
        OR (scope = 'room' AND room_id = ? AND ? = 1)
      )
      ORDER BY updated_at DESC LIMIT ?`,
@@ -49,8 +51,8 @@ export function memoriesForThread(host: MemoryQueryHost, threadId: string, execu
 /** 管理视图范围：可按 bot 过滤（含 user 共享记忆）；不传 bot 时返回全部。管理视图可见不等于执行 prompt 可见。 */
 export function listMemories(host: MemoryQueryHost, botId?: string, limit = 100): MemoryInfo[] {
   const rows = botId
-    ? host.query<Row>("SELECT * FROM memories WHERE archived_at IS NULL AND (bot_id = ? OR scope = 'user') ORDER BY updated_at DESC LIMIT ?", botId, limit)
-    : host.query<Row>("SELECT * FROM memories WHERE archived_at IS NULL ORDER BY updated_at DESC LIMIT ?", limit);
+    ? host.query<Row>("SELECT * FROM memories WHERE (archived_at IS NULL OR tags LIKE '%scope_quarantine%') AND (bot_id = ? OR scope = 'user') ORDER BY updated_at DESC LIMIT ?", botId, limit)
+    : host.query<Row>("SELECT * FROM memories WHERE (archived_at IS NULL OR tags LIKE '%scope_quarantine%') ORDER BY updated_at DESC LIMIT ?", limit);
   return rows.map((row) => memoryFromRow(row));
 }
 
@@ -59,12 +61,12 @@ export function proposedMemories(host: MemoryQueryHost, botId?: string, limit = 
   const capped = Math.max(1, Math.min(200, limit));
   const rows = botId
     ? host.query<Row>(
-        "SELECT * FROM memories WHERE status = 'proposed' AND (bot_id = ? OR scope = 'user') ORDER BY updated_at DESC LIMIT ?",
+        "SELECT * FROM memories WHERE status = 'proposed' AND archived_at IS NULL AND (bot_id = ? OR scope = 'user') ORDER BY updated_at DESC LIMIT ?",
         botId,
         capped,
       )
     : host.query<Row>(
-        "SELECT * FROM memories WHERE status = 'proposed' ORDER BY updated_at DESC LIMIT ?",
+        "SELECT * FROM memories WHERE status = 'proposed' AND archived_at IS NULL ORDER BY updated_at DESC LIMIT ?",
         capped,
       );
   return rows.map((row) => memoryFromRow(row));

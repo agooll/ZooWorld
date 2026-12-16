@@ -219,67 +219,67 @@ function UserMessageArticle({
 
   return (
     <article className={`message message-user ${message.pinned ? "is-pinned" : ""}`} data-message-id={message.id} aria-label="你的消息">
-      <div className="user-bubble">
-        {editing ? (
-          <div className="message-edit-box">
-            <textarea
-              rows={3}
-              value={editDraft}
-              onChange={(event) => setEditDraft(event.target.value)}
-              disabled={forkBusy}
-              aria-label="编辑消息内容以创建分支会话"
-            />
-            <div className="message-edit-actions">
+      <div className="user-message-stack">
+        <div className="user-bubble">
+          {editing ? (
+            <div className="message-edit-box">
+              <textarea
+                rows={3}
+                value={editDraft}
+                onChange={(event) => setEditDraft(event.target.value)}
+                disabled={forkBusy}
+                aria-label="编辑消息内容以创建分支会话"
+              />
+              <div className="message-edit-actions">
+                <button
+                  type="button"
+                  className="message-edit-submit"
+                  disabled={forkBusy || !editDraft.trim()}
+                  onClick={() => {
+                    if (!onEditAndFork || !editDraft.trim()) return;
+                    setForkBusy(true);
+                    void onEditAndFork(message.id, editDraft.trim())
+                      .then(() => setEditing(false))
+                      .finally(() => setForkBusy(false));
+                  }}
+                >
+                  <GitBranch size={13} /> {forkBusy ? "正在分叉…" : "分叉并重发"}
+                </button>
+                <button type="button" className="message-edit-cancel" disabled={forkBusy} onClick={() => { setEditing(false); setEditDraft(message.text); }}>
+                  取消
+                </button>
+              </div>
+            </div>
+          ) : (
+            message.text && <div className="user-text">{message.text}</div>
+          )}
+          <UserAttachments attachments={attachments} />
+          <UserDeliveryStatus message={message} queued={queued} queuedReplyCount={queuedReplyCount} />
+        </div>
+        {!editing && (showEditButton || onPinMessage) && (
+          <div className="user-bubble-actions">
+            {showEditButton && (
               <button
                 type="button"
-                className="message-edit-submit"
-                disabled={forkBusy || !editDraft.trim()}
-                onClick={() => {
-                  if (!onEditAndFork || !editDraft.trim()) return;
-                  setForkBusy(true);
-                  void onEditAndFork(message.id, editDraft.trim())
-                    .then(() => setEditing(false))
-                    .finally(() => setForkBusy(false));
-                }}
+                className="user-edit-fork-btn"
+                title="从此条消息修改并从新分支继续对话"
+                onClick={() => { setEditDraft(message.text); setEditing(true); }}
               >
-                <GitBranch size={13} /> {forkBusy ? "正在分叉…" : "分叉并重发"}
+                <GitBranch size={12} /> 编辑重发
               </button>
-              <button type="button" className="message-edit-cancel" disabled={forkBusy} onClick={() => { setEditing(false); setEditDraft(message.text); }}>
-                取消
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            {message.text && <div className="user-text">{message.text}</div>}
-            {(showEditButton || onPinMessage) && (
-              <div className="user-bubble-actions">
-                {showEditButton && (
-                  <button
-                    type="button"
-                    className="user-edit-fork-btn"
-                    title="从此条消息修改并从新分支继续对话"
-                    onClick={() => { setEditDraft(message.text); setEditing(true); }}
-                  >
-                    <GitBranch size={12} /> 编辑重发
-                  </button>
-                )}
-                {onPinMessage && (
-                  <button
-                    type="button"
-                    className={`user-edit-fork-btn ${message.pinned ? "is-active" : ""}`}
-                    title={message.pinned ? "取消置顶" : "置顶为本会话重点"}
-                    onClick={() => onPinMessage(message.id, !message.pinned)}
-                  >
-                    <Pin size={12} /> {message.pinned ? "已置顶" : "置顶"}
-                  </button>
-                )}
-              </div>
             )}
-          </>
+            {onPinMessage && (
+              <button
+                type="button"
+                className={`user-edit-fork-btn ${message.pinned ? "is-active" : ""}`}
+                title={message.pinned ? "取消置顶" : "置顶为本会话重点"}
+                onClick={() => onPinMessage(message.id, !message.pinned)}
+              >
+                <Pin size={12} /> {message.pinned ? "已置顶" : "置顶"}
+              </button>
+            )}
+          </div>
         )}
-        <UserAttachments attachments={attachments} />
-        <UserDeliveryStatus message={message} queued={queued} queuedReplyCount={queuedReplyCount} />
       </div>
     </article>
   );
@@ -392,6 +392,8 @@ function WorkReceiptFooter({
               <span>{r.summary}</span>
               {r.undoneAt ? (
                 <em className="receipt-undone-tag">已撤销</em>
+              ) : r.undoable === false ? (
+                <em className="receipt-undone-tag">不可撤销</em>
               ) : onUndoTeamChange ? (
                 <button type="button" className="settings-inline-button" onClick={() => onUndoTeamChange(r.id)}>
                   <Undo2 size={12} /> 撤销

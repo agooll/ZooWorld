@@ -30,6 +30,7 @@ import { applyAppearancePrefs, loadAppearancePrefs, resolveEffectiveTheme, saveA
 import { Sidebar } from "./components/Sidebar";
 import { PaneDivider } from "./components/PaneDivider";
 import { useWorkspaceLayout } from "./hooks/useWorkspaceLayout";
+import { usePinnedRailBots } from "./hooks/usePinnedRailBots";
 import { WorkspaceModals } from "./components/WorkspaceModals";
 import { SourceBadge } from "./components/SourceBadge";
 import { activeGoalCount, contextBrowserEnabled } from "./components/uiLayout";
@@ -540,9 +541,18 @@ export default function App() {
     }
   }, [activeBrowserSession]);
 
+  const railPins = usePinnedRailBots({
+    bots,
+    threads,
+    activeThreadId,
+    focusedBotId: railBotId || undefined,
+    preferredBotId,
+  });
+
   const effortState = threadActions.effortsByModel[effectiveModel];
-  const effortOptions = effortState?.options ?? [];
-  const effortCurrent = effortState?.current;
+  const effortCatalog = engine?.models.find((item) => item.id === effectiveModel);
+  const effortOptions = effortCatalog?.efforts ?? effortState?.options ?? [];
+  const effortCurrent = effortState?.current ?? effortCatalog?.effortDefault;
   const effortLoading = effortState?.loading === true;
   const effortNote = effortState?.error ?? (effortOptions.length === 0 ? "该模型未提供推理档位，或首次探测尚未完成。" : undefined);
   const running = isOngoing(activeTurn) || queuedTurns.length > 0 || Boolean(activeThread?.activeTurnId);
@@ -600,6 +610,8 @@ export default function App() {
         preferredBotId={preferredBotId}
         focusedBotId={railBotId || undefined}
         engineModels={engine?.models}
+        pinnedBotIds={railPins.pinnedIds}
+        onToggleRailPin={railPins.togglePin}
         onPickBot={(item, threadId) => pickRailBot(item.id, threadId)}
         onNewThreadWithBot={(item) => void threadActions.createThread(item.id)}
         onEditBot={(item) => {
@@ -957,6 +969,8 @@ export default function App() {
           activeTurn={activeTurn}
           historyLoading={historyLoading}
           historyError={historyError}
+          bots={bots}
+          room={activeRoom}
           onClose={closeContext}
         />
       )}
@@ -975,6 +989,8 @@ export default function App() {
         bots={bots}
         rooms={rooms}
         threads={threads}
+        pinnedBotIds={railPins.pinnedIds}
+        onToggleRailPin={railPins.togglePin}
         goalsFeed={goalsFeed}
         memories={memories}
         routinesFeed={routinesFeed}

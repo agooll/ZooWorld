@@ -7,7 +7,7 @@ import {
   validateConditionUrl,
 } from "./autonomy-service.ts";
 import type { CToolBinding, CToolHostContext, ValidatedCToolContext } from "./c-tools-handler.ts";
-import { isSupportedTimezone, nextFlexibleRunAt } from "./routines.ts";
+import { setRoutineEnabled, deleteRoutineRecord } from "./routine-control.ts";
 
 export function executeCheckBack(
   ctx: CToolHostContext,
@@ -188,88 +188,43 @@ export function executeWaitUntil(
   ctx.replyToolCall(message.requestId, binding, { ok: true, result: { wait } }, message.turnId);
 }
 
-export function executeScheduleRoutine(
+export async function executeScheduleRoutine(
   ctx: CToolHostContext,
-  message: Extract<DaemonToCloud, { type: "tool.call" }>,
+  message: Extract<DaemonToCloud,{type:"tool.call"}>,
   binding: CToolBinding,
   claimed: ValidatedCToolContext,
-): void {
-  const { turn, args, finishCall } = claimed;
-  const action = typeof args.action === "string" ? args.action : "list";
-  if (action === "list") {
-    const items = ctx.query("SELECT id, name, cron, timezone, enabled, status, next_run_at, notify_mode FROM routines ORDER BY name LIMIT 30");
-    finishCall("completed", null, { items });
-    ctx.replyToolCall(message.requestId, binding, { ok: true, result: { items } }, message.turnId);
-    return;
+):Promise<void>{
+  const {args,finishCall,turn}=claimed;
+  const action=typeof args.action==="string"?args.action:"list";
+  const fail=(code:string,error:string)=>{finishCall("failed",code,undefined);ctx.replyToolCall(message.requestId,binding,{ok:false,code,error},message.turnId);};
+  const finish=(result:Record<string,unknown>)=>{finishCall("completed",null,result);ctx.recordTrace(turn.id,"ctool:"+message.requestId+":schedule_routine","tool",{action});ctx.replyToolCall(message.requestId,binding,{ok:true,result},message.turnId);};
+  if(action==="list"){
+    finish({items:ctx.query("SELECT id,name,cron,timezone,model,trigger_type,schedule_mode,run_at,enabled,status,next_run_at,notify_mode FROM routines ORDER BY name LIMIT 30")});return;
   }
-  if (action === "pause" || action === "resume" || action === "delete") {
-    const id = typeof args.id === "string" ? args.id.trim() : "";
-    const row = id ? ctx.one("SELECT * FROM routines WHERE id = ?", id) : undefined;
-    if (!row) {
-      finishCall("failed", "ROUTINE_NOT_FOUND", undefined);
-      ctx.rejectToolCall(message, binding, "ROUTINE_NOT_FOUND", "定时任务不存在");
-      return;
+  let response:Response;
+  try{
+    if(action==="create"){
+      if(!ctx.createRoutine)return fail("ROUTINE_UNAVAILABLE","当前执行环境未接入定时任务服务。");
+      response=await ctx.createRoutine({name:args.name,prompt:args.prompt,cron:args.cron??"0 9 * * *",timezone:args.timezone??"Asia/Shanghai",notifyMode:args.notifyMode,model:args.model??turn.model??ctx.engine().defaultModel,scheduleMode:args.scheduleMode,runAt:args.runAt,boostMode:args.boostMode!==false});
+    }else{
+      const id=typeof args.id==="string"?args.id.trim():"";
+      if(!id||!ctx.one("SELECT id FROM routines WHERE id=?",id))return fail("ROUTINE_NOT_FOUND","定时任务不存在，请先 list 核对 ID。");
+      if(action==="delete"){
+        const approval=ctx.approvalById(claimed.approvalId);
+        if(!approval||approval.decision!=="allow"||approval.auto===true)return fail("MANUAL_APPROVAL_REQUIRED","永久删除定时任务及历史需要逐次人工确认。");
+        response=await deleteRoutineRecord(ctx,id);
+      }else if(action==="pause"||action==="resume"){
+        response=await setRoutineEnabled(ctx,id,{enabled:action==="resume",...(typeof args.runAt==="number"?{runAt:args.runAt}:{})});
+      }else if(action==="run_now"){
+        if(!ctx.runRoutineNow)return fail("ROUTINE_UNAVAILABLE","当前环境未接入立即运行。");
+        const result=await ctx.runRoutineNow(id);if(!result)return fail("ROUTINE_NOT_RUN","任务没有成功进入执行状态。");
+        finish({routine:result});return;
+      }else return fail("INVALID_ACTION","不支持的定时任务操作。");
     }
-    if (action === "delete") {
-      ctx.sql.exec("DELETE FROM routine_runs WHERE routine_id = ?", id);
-      ctx.sql.exec("DELETE FROM routines WHERE id = ?", id);
-      ctx.publish("routine.deleted", { routineId: id });
-      void ctx.scheduleAlarm();
-      finishCall("completed", null, { deleted: id });
-      ctx.replyToolCall(message.requestId, binding, { ok: true, result: { deleted: id } }, message.turnId);
-      return;
-    }
-    const enable = action === "resume";
-    const nextRun = enable && row.schedule_mode !== "once"
-      ? nextFlexibleRunAt(asString(row.cron), asString(row.timezone, "Asia/Shanghai"), Date.now())
-      : (row.next_run_at ?? 0);
-    ctx.sql.exec("UPDATE routines SET enabled = ?, next_run_at = ? WHERE id = ?", enable ? 1 : 0, nextRun, id);
-    void ctx.scheduleAlarm();
-    finishCall("completed", null, { id, enabled: enable, nextRunAt: nextRun });
-    ctx.replyToolCall(message.requestId, binding, { ok: true, result: { id, enabled: enable, nextRunAt: nextRun } }, message.turnId);
-    return;
-  }
-
-  // create
-  const name = typeof args.name === "string" ? args.name.trim().slice(0, 100) : "";
-  const prompt = typeof args.prompt === "string" ? args.prompt.trim().slice(0, 4000) : "";
-  const cron = typeof args.cron === "string" ? args.cron.trim() : "0 9 * * *";
-  const timezone = typeof args.timezone === "string" && isSupportedTimezone(args.timezone) ? args.timezone : "Asia/Shanghai";
-  const notifyMode = args.notifyMode === "always" || args.notifyMode === "on_attention" || args.notifyMode === "never" ? args.notifyMode : "on_change";
-  if (!name || !prompt) {
-    finishCall("failed", "INVALID_ARGS", undefined);
-    ctx.rejectToolCall(message, binding, "INVALID_ARGS", "创建定时任务需要 name 与 prompt");
-    return;
-  }
-  let nextRunAt = 0;
-  try {
-    nextRunAt = nextFlexibleRunAt(cron, timezone, Date.now());
-  } catch (err) {
-    finishCall("failed", "INVALID_CRON", undefined);
-    ctx.rejectToolCall(message, binding, "INVALID_CRON", err instanceof Error ? err.message : String(err));
-    return;
-  }
-  const id = crypto.randomUUID();
-  const model = ctx.engine().defaultModel;
-  ctx.sql.exec(
-    `INSERT INTO routines(id, name, source_url, prompt, cron, timezone, model, enabled, next_run_at, status, schedule_mode, trigger_type, notify_mode, boost_mode)
-     VALUES (?, ?, '', ?, ?, ?, ?, 1, ?, 'waiting', 'cron', 'schedule', ?, 1)`,
-    id,
-    name,
-    prompt,
-    cron,
-    timezone,
-    model,
-    nextRunAt,
-    notifyMode,
-  );
-  void ctx.scheduleAlarm();
-  ctx.recordTrace(turn.id, `ctool:${message.requestId}:schedule_routine`, "tool", { id, name, cron, nextRunAt });
-  finishCall("completed", null, { routineId: id, name, cron, nextRunAt });
-  ctx.replyToolCall(message.requestId, binding, {
-    ok: true,
-    result: { routineId: id, name, cron, timezone, nextRunAt, nextRunIso: new Date(nextRunAt).toISOString(), undoHint: `可调用 schedule_routine(action="delete", id="${id}") 撤销` },
-  }, message.turnId);
+    const body=await response.json() as Record<string,unknown>;
+    if(!response.ok)return fail(asString(body.code,"ROUTINE_ERROR"),asString(body.error,"定时任务操作失败"));
+    finish(body);
+  }catch(err){fail("ROUTINE_ERROR",err instanceof Error?err.message:String(err));}
 }
 
 export function executeTodoUpdate(

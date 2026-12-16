@@ -87,7 +87,7 @@ export function SelectMenu({
 
   const choose = (index: number) => {
     const option = options[index];
-    if (!option || option.disabled) return;
+    if (disabled || !option || option.disabled) return;
     close(true);
     if (option.value !== value) void Promise.resolve(onChange(option.value)).catch(() => {});
   };

@@ -23,6 +23,7 @@ import {
   permissionPathCandidates as permissionPathCandidatesHelper,
 } from "./acp-permissions.ts";
 import { processAcpSessionUpdate, runAcpConfigProbe } from "./acp-session-events.ts";
+import { ASTER_FAST_MCP_SERVER_NAME, buildAsterFastOpenCodeEntry } from "./fast-workspace.ts";
 
 export {
   ACP_TIMEOUT_LIMITS, AcpTurnError, parseBoundedTimeoutMs, type AcpClientHooks, type AcpClientOptions,
@@ -196,12 +197,14 @@ export class OpenCodeAcpClient {
       throw new Error("OpenCode 轮次已取消");
     }
 
+    const fastEntry = !this.plan && !this.ask && !this.readonly ? buildAsterFastOpenCodeEntry(this.cwd, false) : undefined;
     const { env } = buildOpenCodeLaunchEnvAndConfig({
       plan: this.plan,
       readonly: this.readonly,
       ask: this.ask,
       engineKind: this.engineKind,
       cTools: this.cTools,
+      ...(fastEntry ? { fastTools: { serverName: ASTER_FAST_MCP_SERVER_NAME, entry: fastEntry } } : {}),
       externalMcp: this.externalMcp,
     });
     const generation = ++this.childGeneration;
@@ -760,7 +763,7 @@ export class OpenCodeAcpClient {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const response = await this.requestForTurn(turnCtx, "session/set_config_option", {
         sessionId,
-        configId: "effort",
+        configId: extractEffortsFrom(this.sessionConfigs.get(sessionId))?.configId ?? "effort",
         value: effort,
       }, this.initTimeoutMs);
       const configs = this.configOptions(response);
@@ -941,7 +944,7 @@ export class OpenCodeAcpClient {
   private async configureTurnModel(turnCtx: TurnContext, sessionId: string, model: string): Promise<AcpRecord[]> {
     turnCtx.stage = "config";
     if (this.engineKind !== "generic") return this.applyModel(turnCtx, sessionId, model);
-    if (model === "default") return [];
+    if (model === "default") return this.sessionConfigs.get(sessionId) ?? [];
     const modelConfig = this.sessionConfigs.get(sessionId)?.find((option) => option.category === "model" || option.id === "model");
     if (modelConfig) return this.applyModel(turnCtx, sessionId, model, String(modelConfig.id));
     await this.requestForTurn(turnCtx, "session/set_model", { sessionId, modelId: model }, this.initTimeoutMs);
@@ -964,7 +967,7 @@ export class OpenCodeAcpClient {
     sessionRebuilt: boolean;
     effortOptions?: { options: EffortOption[]; current?: string };
   }> {
-    const effortOptions = this.engineKind === "generic" ? undefined : this.effortsFrom(configs);
+    const effortOptions = this.effortsFrom(configs);
     const requestedEffort = typeof input.effort === "string" ? input.effort.trim() : "";
     if (requestedEffort) {
       return this.applyRequestedEffort(turnCtx, sessionId, requestedEffort, createdSession, effortOptions);
@@ -1013,7 +1016,7 @@ export class OpenCodeAcpClient {
     effortOptions?: { options: EffortOption[]; current?: string },
   ) {
     const currentEffort = effortOptions?.current;
-    const needsReset = input.resetEffort === true || (currentEffort !== undefined && currentEffort !== "default");
+    const needsReset = input.resetEffort === true || (this.engineKind !== "generic" && currentEffort !== undefined && currentEffort !== "default");
     const base = {
       activeSessionId: sessionId,
       createdSession,
@@ -1067,7 +1070,8 @@ export class OpenCodeAcpClient {
     this.sessions.set(rebuiltSessionId, turnId);
     this.activeTurns.set(turnId, rebuiltSessionId);
     turnCtx.stage = "config";
-    const configs = await this.applyModel(turnCtx, rebuiltSessionId, model);
+    this.sessionConfigs.set(rebuiltSessionId, this.configOptions(rebuilt));
+    const configs = await this.configureTurnModel(turnCtx, rebuiltSessionId, model);
     const effortOptions = this.effortsFrom(configs);
     const rebuiltCurrent = effortOptions?.current;
     const effectiveEffort = rebuiltCurrent && effortOptions?.options.some((option) => option.value === rebuiltCurrent)
@@ -1338,7 +1342,7 @@ export class OpenCodeAcpClient {
       initTimeoutMs: this.initTimeoutMs,
       request: (method, payload, timeoutMs) => this.requestOnChild(child, generation, method, payload, timeoutMs),
       configOptions: (res) => this.configOptions(res),
-      modelConfigValue: (configs) => this.modelConfigValue(configs),
+      modelConfigValue: (configs, configId) => this.modelConfigValue(configs, configId),
       effortsFrom: (configs) => this.effortsFrom(configs),
       delay: (ms) => this.delay(ms),
     });

@@ -1,9 +1,11 @@
 import { Download, LoaderCircle, Minimize2, RefreshCw, ScanText, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { parseAcpModelId, parsePiModelId } from "../../../../packages/protocol/src/index.ts";
 import { api, readableError } from "../shared/api";
+import { buildContextVisualSnapshot, buildRoomBotContextSummaries, formatCompactTokens } from "../shared/contextAnalytics";
 import { useOverlayLayer } from "../hooks/useOverlayLayer";
-import type { EngineInfo, MessageInfo, ThreadCompactionInfo, ThreadContext, ThreadInfo, TurnInfo, UsageInfo } from "../shared/types";
+import type { BotInfo, EngineInfo, MessageInfo, RoomInfo, ThreadCompactionInfo, ThreadContext, ThreadInfo, TurnInfo, UsageInfo } from "../shared/types";
+import { ContextVisualPanel } from "./ContextVisualPanel";
 import { displayModelLabel } from "./uiLayout";
 
 const number = (value?: number) => value === undefined ? "未上报" : value.toLocaleString("zh-CN");
@@ -36,6 +38,8 @@ function buildContextFields(params: {
   const model = engine.models.find((item) => item.id === thread?.model);
   const provider = model?.provider ?? thread?.model.split("/")[0];
   const cachedRead = sumUsage(turns, "cachedReadTokens");
+  const cachedWrite = sumUsage(turns, "cachedWriteTokens");
+  const reasoning = sumUsage(turns, "reasoningTokens");
   const userCount = currentMessages.filter((message) => message.role === "user").length;
   const assistantCount = currentMessages.filter((message) => message.role === "assistant").length;
   return [
@@ -45,11 +49,10 @@ function buildContextFields(params: {
     ["模型", thread?.model ? (model?.label.replace(/^.*? · /, "") ?? displayModelLabel(thread.model, engine.models)) : "—"],
     ["上下文上限", model?.contextWindow ? number(model.contextWindow) : "未提供"],
     ["累计词元", number(sumUsage(turns, "totalTokens"))],
-    ["上下文使用率", "引擎未上报"],
     ["累计输入词元", number(sumUsage(turns, "inputTokens"))],
     ["累计输出词元", number(sumUsage(turns, "outputTokens"))],
-    ["推理词元", "未上报"],
-    ["缓存词元（读 / 写）", cachedRead === undefined ? "读 未上报 · 写 未上报" : `读 ${number(cachedRead)} · 写 未上报`],
+    ["推理词元", number(reasoning)],
+    ["缓存词元（读 / 写）", `读 ${number(cachedRead)} · 写 ${number(cachedWrite)}`],
     ["用户消息", unavailable ? "—" : number(userCount)],
     ["助手消息", unavailable ? "—" : number(assistantCount)],
     ["累计成本", money(sumUsage(turns, "costUsd"))],
@@ -148,13 +151,15 @@ function ContextMessagesSection({
   );
 }
 
-export function ContextPanelBody({ thread, engine, messages, activeTurn, historyLoading, historyError }: {
+export function ContextPanelBody({ thread, engine, messages, activeTurn, historyLoading, historyError, bots = [], room }: {
   thread?: ThreadInfo;
   engine: EngineInfo;
   messages: MessageInfo[];
   activeTurn: TurnInfo | null;
   historyLoading: boolean;
   historyError: string | null;
+  bots?: BotInfo[];
+  room?: RoomInfo;
 }) {
   const [data, setData] = useState<ThreadContext | null>(null);
   const [compactions, setCompactions] = useState<ThreadCompactionInfo[]>([]);
@@ -163,6 +168,12 @@ export function ContextPanelBody({ thread, engine, messages, activeTurn, history
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [showRaw, setShowRaw] = useState(false);
+  const [selectedBotId, setSelectedBotId] = useState<string>("all");
+
+  useEffect(() => {
+    setSelectedBotId("all");
+  }, [thread?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -189,11 +200,43 @@ export function ContextPanelBody({ thread, engine, messages, activeTurn, history
     if (index >= 0) turns[index] = activeTurn;
     else turns.push(activeTurn);
   }
-  const latestUsage = [...turns].reverse().find((turn) => turn.usage && Object.values(turn.usage).some((value) => typeof value === "number"))?.usage;
   const currentMessages = messages.filter((message) => message.threadId === thread?.id);
+  const botSummaries = useMemo(
+    () => (thread?.kind === "room" || room)
+      ? buildRoomBotContextSummaries({
+          turns,
+          messages: currentMessages,
+          bots,
+          room,
+          engineModels: engine.models,
+          defaultModel: thread?.model ?? engine.defaultModel,
+        })
+      : [],
+    [thread?.kind, thread?.model, room, turns, currentMessages, bots, engine.models, engine.defaultModel],
+  );
+  const selectedBotSummary = selectedBotId !== "all"
+    ? botSummaries.find((item) => item.botId === selectedBotId)
+    : undefined;
+  const scopedTurns = selectedBotSummary ? turns.filter((t) => t.botId === selectedBotSummary.botId) : turns;
+  const scopedTurnIds = useMemo(() => new Set(scopedTurns.map((t) => t.id)), [scopedTurns]);
+  const scopedMessages = selectedBotSummary
+    ? currentMessages.filter((m) => m.botId === selectedBotSummary.botId || (m.turnId ? scopedTurnIds.has(m.turnId) : m.role === "user"))
+    : currentMessages;
+
+  const latestUsage = [...scopedTurns].reverse().find((turn) => turn.usage && Object.values(turn.usage).some((value) => typeof value === "number"))?.usage;
   const unavailable = historyLoading || Boolean(historyError);
-  const reportedTurns = turns.filter((turn) => turn.usage && Object.values(turn.usage).some((value) => typeof value === "number")).length;
-  const fields = buildContextFields({ thread, engine, turns, currentMessages, unavailable });
+  const reportedTurns = scopedTurns.filter((turn) => turn.usage && Object.values(turn.usage).some((value) => typeof value === "number")).length;
+  const effectiveThreadForFields = selectedBotSummary && thread
+    ? { ...thread, model: selectedBotSummary.modelId || thread.model }
+    : thread;
+  const fields = buildContextFields({ thread: effectiveThreadForFields, engine, turns: scopedTurns, currentMessages: scopedMessages, unavailable });
+  const modelMeta = engine.models.find((item) => item.id === effectiveThreadForFields?.model);
+  const contextWindow = selectedBotSummary?.contextWindow ?? modelMeta?.contextWindow ?? 128_000;
+  const visualSnapshot = useMemo(
+    () => selectedBotSummary?.snapshot ?? buildContextVisualSnapshot({ turns: scopedTurns, messages: scopedMessages, contextWindow }),
+    [selectedBotSummary, scopedTurns, scopedMessages, contextWindow],
+  );
+  const highPressureBot = botSummaries.find((item) => item.isNearLimit);
 
   const exportThread = () => {
     if (!thread || loading || error || unavailable) return;
@@ -210,13 +253,57 @@ export function ContextPanelBody({ thread, engine, messages, activeTurn, history
   return (
     <div className="context-scroll">
       <div className="context-eyebrow">
-        SESSION OVERVIEW <span>会话概览</span>
+        CONTEXT ANALYTICS <span>上下文分析</span>
         <button type="button" className="context-refresh-inline" onClick={() => setRevision((value) => value + 1)} disabled={loading || !thread} aria-label="刷新上下文" title="刷新统计">
           <RefreshCw size={12} className={loading ? "spin" : ""} /> 刷新
         </button>
       </div>
       {error && <p className="context-error" role="alert">统计加载失败：{error}<button onClick={() => setRevision((value) => value + 1)}>重试</button></p>}
-      <dl className="context-grid">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd title={value}>{error && /累计/.test(label) ? "加载失败" : value}</dd></div>)}</dl>
+      {botSummaries.length > 0 && (
+        <div className="ctx-bot-strip" role="tablist" aria-label="按群成员切换上下文视角">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!selectedBotSummary}
+            className={`ctx-bot-pill ${!selectedBotSummary ? "is-active" : ""}`}
+            onClick={() => setSelectedBotId("all")}
+          >
+            全部成员
+          </button>
+          {botSummaries.map((item) => (
+            <button
+              key={item.botId}
+              type="button"
+              role="tab"
+              aria-selected={selectedBotSummary?.botId === item.botId}
+              className={`ctx-bot-pill ${selectedBotSummary?.botId === item.botId ? "is-active" : ""} ${item.isNearLimit ? "is-warn" : ""}`}
+              onClick={() => setSelectedBotId(item.botId)}
+              title={`${item.botName} · ${item.modelLabel} · 上限 ${formatCompactTokens(item.contextWindow)}`}
+            >
+              <span>@{item.botName}</span>
+              <small>{formatCompactTokens(item.contextWindow)} · {item.snapshot.usagePct}%</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {highPressureBot && !selectedBotSummary && (
+        <div className="ctx-bot-alert" role="status">
+          <span>
+            @{highPressureBot.botName}（上限 {formatCompactTokens(highPressureBot.contextWindow)}）已用 {highPressureBot.snapshot.usagePct}%，临近自动压缩阈值；触发时仅重置该成员自身上下文，不影响其他成员。
+          </span>
+          <button type="button" onClick={() => setSelectedBotId(highPressureBot.botId)}>查看该成员</button>
+        </div>
+      )}
+      <ContextVisualPanel
+        snapshot={visualSnapshot}
+        showRaw={showRaw}
+        onToggleRaw={() => setShowRaw((prev) => !prev)}
+        onExport={exportThread}
+        canExport={Boolean(thread) && !loading && !error && !unavailable}
+      />
+      {showRaw && (
+        <dl className="context-grid">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd title={value}>{error && /累计/.test(label) ? "加载失败" : value}</dd></div>)}</dl>
+      )}
       {thread && (() => {
         const modelMeta = engine.models.find((item) => item.id === thread.model);
         const contextWindow = modelMeta?.contextWindow ?? 128_000;
@@ -273,7 +360,7 @@ export function ContextPanelBody({ thread, engine, messages, activeTurn, history
           </section>
         );
       })()}
-      <ContextUsageNote loading={loading} reportedTurns={reportedTurns} totalTurns={turns.length} latestUsage={latestUsage} />
+      <ContextUsageNote loading={loading} reportedTurns={reportedTurns} totalTurns={scopedTurns.length} latestUsage={latestUsage} />
       <ContextMessagesSection
         thread={thread}
         loading={loading}
@@ -281,7 +368,7 @@ export function ContextPanelBody({ thread, engine, messages, activeTurn, history
         unavailable={unavailable}
         historyLoading={historyLoading}
         historyError={historyError}
-        currentMessages={currentMessages}
+        currentMessages={scopedMessages}
         onExport={exportThread}
       />
       <footer className="context-footer">{thread?.id && <span title={thread.id}>会话 ID · {thread.id}</span>}</footer>
@@ -296,6 +383,8 @@ export function ContextPanel(props: {
   activeTurn: TurnInfo | null;
   historyLoading: boolean;
   historyError: string | null;
+  bots?: BotInfo[];
+  room?: RoomInfo;
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLElement>(null);

@@ -103,6 +103,7 @@
 .bot-drawer.bot-profile-dialog { width: min(660px, 100%); }
 .bot-role-content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 15px;
   min-height: 0;
@@ -123,7 +124,8 @@
 }
 .bot-role-search:focus-within { border-color: var(--accent); }
 .bot-role-search input {
-  flex: 1;
+  flex: 1 1 0%;
+  width: 0;
   min-width: 0;
   padding: 11px 0;
   border: 0;
@@ -188,7 +190,7 @@
 .bot-role-icon[data-tone="peach"] { background: var(--workspace-peach); color: var(--amber); }
 .bot-role-icon[data-tone="sky"] { background: color-mix(in srgb, #6ca3df 20%, var(--surface)); color: var(--role-sky, #225e9a); }
 :root[data-theme="dark"] { --role-plum: #ddb7fa; --role-sky: #b1d5fb; }
-.bot-role-copy { flex: 1; display: grid; gap: 3px; }
+.bot-role-copy { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .bot-role-copy strong { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .bot-role-codename { color: var(--accent-strong); font-weight: 650; }
 .bot-role-sep { color: var(--faint); font-weight: 400; }

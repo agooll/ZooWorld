@@ -650,12 +650,9 @@
     align-items: center;
     flex: 1 1 auto;
     min-width: 0;
-    flex-wrap: nowrap !important;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    gap: 4px;
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 5px;
   }
 
   .composer-tools::-webkit-scrollbar {

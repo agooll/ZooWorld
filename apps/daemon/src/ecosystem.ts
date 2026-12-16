@@ -275,12 +275,16 @@ export function discoverLocalEcosystem(options: { homeDir?: string; workspaceDir
   collectJsonMcpServers("claude", join(home, ".claude", "settings.json"), mcpMap, warnings);
   if (ws) collectJsonMcpServers("claude", join(ws, ".mcp.json"), mcpMap, warnings);
   scanSkillDirs("claude", join(home, ".claude", "skills"), skillMap);
+  if (ws) scanSkillDirs("claude", join(ws, ".claude", "skills"), skillMap);
   scanFlatMarkdownSkills("claude", join(home, ".claude", "commands"), [".md"], skillMap);
 
-  // Codex
+  // Codex / Open-standard agent skills (.codex, .agents, .gemini, opencode)
   collectCodexTomlMcpServers(join(home, ".codex", "config.toml"), mcpMap, warnings);
   scanSkillDirs("codex", join(home, ".codex", "skills"), skillMap);
   scanSkillDirs("codex", join(home, ".agents", "skills"), skillMap);
+  scanSkillDirs("codex", join(home, ".gemini", "config", "skills"), skillMap);
+  scanSkillDirs("codex", join(home, ".config", "opencode", "skills"), skillMap);
+  if (ws) scanSkillDirs("codex", join(ws, ".agents", "skills"), skillMap);
 
   // Cursor
   collectJsonMcpServers("cursor", join(home, ".cursor", "mcp.json"), mcpMap, warnings);

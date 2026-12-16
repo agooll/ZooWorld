@@ -1,6 +1,7 @@
 import { build } from "esbuild";
 import { cp, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
+import { checkToolRegistry } from "./check-tool-registry.mjs";
 import { brandDesktopRuntime } from "./brand-desktop-runtime.mjs";
 
 const out = resolve("dist-desktop");
@@ -15,5 +16,6 @@ await cp("apps/daemon/src/c-tools", `${out}/c-tools`, { recursive: true });
 await cp("packages/protocol/health-contract.mjs", `${out}/protocol-health.mjs`);
 // 桌面 main 进程需要与 Worker/Daemon 相同的 API Profile 与指纹契约。
 await cp("packages/protocol/api-profile-contract.mjs", `${out}/protocol-api-profile.mjs`);
+checkToolRegistry(out+"/c-tools/mcp-server.mjs");
 brandDesktopRuntime({ rootDir: process.cwd() });
 console.log("Desktop Worker, daemon and web assets prepared.");

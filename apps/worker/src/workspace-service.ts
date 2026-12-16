@@ -1,3 +1,4 @@
+import { resolvePiReasoning } from "../../../packages/protocol/src/pi-reasoning.ts";
 import { messagePage } from "./turn-queries.ts";
 import {
   DEFAULT_GLOBAL_PERMISSIONS,
@@ -340,7 +341,9 @@ export function availableModels(host: WorkspaceHost): ModelOption[] {
       } catch {
         continue;
       }
+      const reasoning = resolvePiReasoning(profile.baseUrl, spec.id, profile.protocol);
       piModels.push({
+        ...(reasoning ? { efforts: reasoning.options, effortDefault: reasoning.effortDefault } : {}),
         id: piId,
         label: spec.label || spec.id,
         provider: profile.name,

@@ -13,6 +13,7 @@ export interface TeamChangeHost {
   updateRoomSettings(roomId: string, body: unknown): Response;
   addRoomMember(roomId: string, body: unknown): Response;
   removeRoomMember(roomId: string, botId: string): Response;
+  changeRoomCoordinator?(roomId:string, body:unknown):Response;
 }
 
 export function receiptFromRow(row: Row): TeamChangeReceiptInfo {
@@ -20,7 +21,8 @@ export function receiptFromRow(row: Row): TeamChangeReceiptInfo {
     id: asString(row.id),
     threadId: asString(row.thread_id),
     ...(row.turn_id ? { turnId: asString(row.turn_id) } : {}),
-    kind: asString(row.tool) === "create_bot" ? "create_bot" : "manage_room",
+    kind: asString(row.tool) === "delete_bot" ? "delete_bot" : asString(row.tool) === "create_bot" ? "create_bot" : "manage_room",
+    undoable: asNumber(row.undoable,1)===1,
     action: asString(row.action),
     targetId: asString(row.target_id, asString(row.thread_id)),
     summary: asString(row.summary),
@@ -34,7 +36,7 @@ export function recordTeamChange(
   input: {
     threadId: string;
     turnId?: string;
-    kind: "create_bot" | "manage_room";
+    kind: "create_bot" | "delete_bot" | "manage_room";
     action: string;
     targetId: string;
     summary: string;
@@ -67,6 +69,7 @@ export function recordTeamChange(
     action: input.action,
     targetId: input.targetId,
     summary: input.summary.slice(0, 240),
+    undoable,
     createdAt: now,
   };
   host.publish("team.change.upsert", { receipt });
@@ -140,6 +143,11 @@ export async function undoTeamChange(host: TeamChangeHost, receiptId: string): P
       else outcome = await readUndoResponse(host.deleteRoom(roomId));
     } else if (!room) {
       outcome = { ok: false, error: "原群聊已不存在，无法撤销" };
+    } else if (receipt.action === "set_coordinator") {
+      const previous=asString(detail.prevCoordinatorBotId);
+      if(previous && host.changeRoomCoordinator)outcome=await readUndoResponse(host.changeRoomCoordinator(roomId,{coordinatorBotId:previous,expectedVersion:room.version}));
+    } else if (receipt.action === "archive" || receipt.action === "restore") {
+      outcome=await readUndoResponse(host.updateRoomSettings(roomId,{expectedVersion:room.version,archived:detail.prevArchived===true}));
     } else if (receipt.action === "rename") {
       const prevTitle = asString(detail.prevTitle).trim();
       if (!prevTitle) outcome = { ok: false, error: "缺少原群名称快照" };

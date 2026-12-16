@@ -68,7 +68,7 @@ export function extractSuccessfulWrites(query: CompactionHost["query"], threadId
         const kind = String(t.kind ?? "").toLowerCase();
         const title = String(t.title ?? "");
         const input = String(t.input ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
-        if (["write", "edit", "write_file", "edit_file", "bash", "powershell", "create_bot", "manage_room"].includes(kind)
+        if (["write", "edit", "write_file", "edit_file", "bash", "powershell", "create_bot", "delete_bot", "manage_room"].includes(kind)
           || /(?:write|edit|patch|create|commit|mkdir)/i.test(title)) {
           const entry = `${title}${input ? ` (${input})` : ""}`.slice(0, 140);
           if (!seen.has(entry)) {

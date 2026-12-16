@@ -672,12 +672,14 @@ export function buildTurnExecutionPayload(
     ? "[已开通工具能力 · 受控浏览器]\nZoo World 已为你开通内置「受控浏览器（browser_control）」工具（支持 navigate / snapshot / click / fill / scroll / press_key / hover / wait_for / back / extract / screenshot / close）。每次打开或点击后会返回页面可交互元素引用列表 elements（如 @e1、@e2）与视口坐标，优先传 ref=\"@e1\" 或 x/y 坐标操作，比盲猜 CSS 选择器更稳。遇到登录或验证码界面，运行时会自动暂停并交由用户接管，不要声称自己没有浏览器权限。"
     : "";
   const memoryToolHint = input.hasMemoryTools && isToolMode && !input.isGoalTurn
-    ? "[已开通工具能力 · 长期记忆]\nZoo World 已为你开通内置「长期记忆检索（memory_search）」与「长期记忆保存（memory_propose）」工具：当用户在对话中提到姓名、职业、偏好或要求记住某事时，请调用 memory_propose（个人跨机器人共享信息用 scope=\"user\"，所有已有和新建伙伴都会自动共享并立即生效；仅当前对话用 scope=\"thread\"，群聊共识用 scope=\"room\"）。不要告诉用户没有长期记忆写入通道，也不要只写工作区文件（如 USER.md）来替代长期记忆。"
+    ? (thread.roomId || thread.kind === "room"
+      ? "[已开通工具能力 · 群聊记忆]\n当前群聊产生的事实、规则、用户在本群的称呼和需求仅写入 scope=room。不要将本群内容提议为 user/global，共享个人记忆须由用户在独立直聊中明确维护。普通新记忆自动采纳；冲突才待确认。"
+      : "[已开通工具能力 · 长期记忆]\n明确的个人长期偏好或身份可用 memory_propose(scope=user) 共享；项目事实默认 scope=thread，机器人专属通用规则 scope=global。引用其他群聊或临时项目内容不得写成共享个人画像。无冲突新记忆自动采纳，冲突或缺少共享证据时等待确认。")
     : "";
   const teamToolHint = input.hasTeamTools && isToolMode && !input.isGoalTurn
     ? (thread.kind === "direct"
-      ? "[已开通工具能力 · 对话建群与团队编排]\nZoo World 已为你开通「list_bots」「create_bot」「manage_room」「ask_model」工具：1) 用户要在主对话/直聊里组小队/建群、改群名或设群公告时，先用 list_bots 核对现有伙伴/模型/模板，若缺少合适专长角色可调用 create_bot 新建伙伴，再调用 manage_room（支持 create/rename/set_announcement/add_members/remove_members/new_topic）建群（所有创建与变更都会附带一键撤销回执）；2) 需要不同模型的独立第二意见或深度复核时，可调用 ask_model(model, question) 开启隔离只读复核子会话。"
-      : "[已开通工具能力 · 群务维护与跨模型复核]\nZoo World 已为你开通「list_bots」「manage_room」「create_bot」「ask_model」工具：若用户明确要求更新当前群的共同职责公告（action=\"set_announcement\"）、改群名、增减成员或新开群话题（new_topic），可直接调用 manage_room 处理；需要另一模型交叉核对结论时，可调用 ask_model。")
+      ? "[已开通工具能力 · 对话建群与团队编排]\nZoo World 已为你开通「list_bots」「create_bot」「delete_bot」「manage_room」「ask_model」工具：1) 用户要在主对话/直聊里组小队/建群、改群名或设群公告时，先用 list_bots 核对现有伙伴/模型/模板，若缺少合适专长角色可调用 create_bot 新建伙伴，再调用 manage_room（支持 create/rename/set_announcement/add_members/remove_members/new_topic/set_coordinator/archive/restore/delete）建群；更换协调者后可移出原成员；在主助手直聊可按明确要求删除指定群或伙伴，调用 manage_room(action=delete) 或 delete_bot(target)，永久删除须人工逐次审批，无撤销；归档可恢复。2) 需要不同模型的独立第二意见或深度复核时，可调用 ask_model(model, question) 开启隔离只读复核子会话。"
+      : "[已开通工具能力 · 群务维护与跨模型复核]\nZoo World 已为你开通「list_bots」「manage_room」「create_bot」「ask_model」工具：群内只管理当前群；若要删除群或伙伴、切换有活动轮次的协调者，转到主助手直聊。若用户明确要求更新当前群的共同职责公告（action=\"set_announcement\"）、改群名、增减成员或新开群话题（new_topic），可直接调用 manage_room 处理；需要另一模型交叉核对结论时，可调用 ask_model。")
     : "";
   const pinnedNotes: string[] = [];
   if (input.hasDocumentTools && isToolMode && !input.isGoalTurn) {
@@ -696,6 +698,7 @@ export function buildTurnExecutionPayload(
   if (!input.isGoalTurn && isToolMode) {
     pinnedNotes.push("[交互提问卡 · ask_user] 当需求存在关键歧义、需要用户在 2-8 个方案间拍板时，可调用 ask_user(question, options, multiSelect) 弹出可点选卡片，避免把多个问题堆在一段纯文字里。");
     pinnedNotes.push("[长程时间与进度工具 · check_back / wait_until / schedule_routine / todo_update] 需要延时跟进可调用 check_back(delaySeconds, reason, prompt)；等待网页/文件/进程/机器人空闲可用零消耗条件的 wait_until；设置长期定时任务用 schedule_routine；多步骤任务可用 todo_update 维护进度清单以便自动衔接。");
+    pinnedNotes.push("[技能开关自主生成与管理 · manage_skill] 你已开通 manage_skill(action=\"list\"|\"create\"|\"update\"|\"toggle\"|\"delete\") 工具。当用户在对话中希望你新增技能、把聊出来的工作流/SOP沉淀为技能、或开关某个技能时，可直接调用 manage_skill(action=\"create\", name, description, instructions, enabled=true) 写入你的「技能」开关页（会实时显示为可切换开关并在后续轮次生效）；若在群聊中用户要求仅本群生效，传 scope=\"room\"。");
   }
   if (typeof host.query === "function" && typeof host.one === "function") {
     const pinnedRows = host.query<Row>(

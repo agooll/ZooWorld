@@ -1,5 +1,6 @@
 import { installWorkbench } from "./workbench.mjs";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
+import { createQuickCaptureController } from "./quick-capture.mjs";
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -976,6 +977,30 @@ else {
       { label: "显示", submenu: [{ role: "resetZoom" , label: "实际大小" }, { role: "zoomIn", label: "放大" }, { role: "zoomOut", label: "缩小" }, { role: "togglefullscreen", label: "全屏" }] },
     ]));
     installWorkbench({ipcMain, trustedSender, dialog, getMode: () => mode, Notification});
+    const quickCapture = createQuickCaptureController({
+      globalShortcut,
+      clipboard,
+      showMainWindow: () => {
+        if (!window || window.isDestroyed()) return;
+        if (window.isMinimized()) window.restore();
+        window.show();
+        window.focus();
+      },
+      onCapture: (payload) => {
+        if (window && !window.isDestroyed()) window.webContents.send("aster:quick-capture", payload);
+      },
+    });
+    if (!smokeDirectory) quickCapture.register();
+    ipcMain.handle("aster:quick-capture:status", (event) => { trustedSender(event, false); return quickCapture.status(); });
+    ipcMain.handle("aster:quick-capture:trigger", (event, input = {}) => {
+      trustedSender(event, true);
+      return quickCapture.triggerCapture(input?.intent, input?.text);
+    });
+    ipcMain.handle("aster:quick-capture:set-shortcut", (event, input = {}) => {
+      trustedSender(event, true);
+      return quickCapture.register(input?.shortcut);
+    });
+    ipcMain.handle("aster:quick-capture:consume", (event) => { trustedSender(event, false); return quickCapture.consumePending(); });
     ipcMain.handle("aster:info", (event) => { trustedSender(event, false); return desktopInfo(); });
     ipcMain.handle("aster:update:status", (event) => { trustedSender(event, false); return desktopUpdater.status(); });
     ipcMain.handle("aster:update:check", (event) => { trustedSender(event, false); return desktopUpdater.check(); });
@@ -1141,6 +1166,7 @@ else {
       return syncDesktopApiKeysToDaemon();
     });
     app.on("before-quit", (event) => {
+      quickCapture?.dispose();
       desktopUpdater?.dispose();
       if (updateInstalling) return; // installer owns the exit after both services have stopped
       if (quitting && !stopping) return;

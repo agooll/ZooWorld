@@ -16,7 +16,7 @@ import type {
   WorkspaceCommitSummary,
 } from "../../../packages/protocol/src/index.ts";
 import { ACTIVE_TURNS, asNumber, asString, jsonResponse, type Row } from "./do-utils.ts";
-import { deleteGoalBudgetLedgerForThreads } from "./goal-budget.ts";
+import { deleteThreadOwnedRecords } from "./thread-owned-records.ts";
 import { storedChatWorkspace } from "./chat-workspace.ts";
 import type { StartTurnOptions } from "./turn-types.ts";
 
@@ -229,12 +229,7 @@ export function deleteThread(host: ThreadStoreHost, threadId: string): Response 
       ...ids,
     );
     host.sql.exec(`DELETE FROM trace_events WHERE thread_id IN (${placeholders})`, ...ids);
-    deleteGoalBudgetLedgerForThreads(host.sql, ids);
-    host.sql.exec(`DELETE FROM goal_attempt_risks WHERE goal_id IN (SELECT id FROM goals WHERE thread_id IN (${placeholders}))`, ...ids);
-    host.sql.exec(`DELETE FROM goal_verifications WHERE goal_id IN (SELECT id FROM goals WHERE thread_id IN (${placeholders}))`, ...ids);
-    host.sql.exec(`DELETE FROM goal_events WHERE goal_id IN (SELECT id FROM goals WHERE thread_id IN (${placeholders}))`, ...ids);
-    host.sql.exec(`DELETE FROM goal_steps WHERE goal_id IN (SELECT id FROM goals WHERE thread_id IN (${placeholders}))`, ...ids);
-    host.sql.exec(`DELETE FROM goals WHERE thread_id IN (${placeholders})`, ...ids);
+    deleteThreadOwnedRecords(host.sql,ids);
     host.sql.exec(`DELETE FROM room_bot_session_messages WHERE thread_id IN (${placeholders})`, ...ids);
     host.sql.exec(`DELETE FROM room_bot_sessions WHERE thread_id IN (${placeholders})`, ...ids);
     host.sql.exec(`DELETE FROM room_handoffs WHERE thread_id IN (${placeholders})`, ...ids);
@@ -245,8 +240,6 @@ export function deleteThread(host: ThreadStoreHost, threadId: string): Response 
     host.sql.exec(`DELETE FROM send_receipts WHERE thread_id IN (${placeholders})`, ...ids);
     host.sql.exec(`DELETE FROM messages WHERE thread_id IN (${placeholders})`, ...ids);
     host.sql.exec(`DELETE FROM turns WHERE thread_id IN (${placeholders})`, ...ids);
-    host.sql.exec(`DELETE FROM memories WHERE scope = 'thread' AND thread_id IN (${placeholders})`, ...ids);
-    host.sql.exec(`UPDATE routines SET thread_id = NULL WHERE thread_id IN (${placeholders})`, ...ids);
     host.sql.exec(`DELETE FROM threads WHERE id IN (${placeholders})`, ...ids);
   });
   // 墓碑持久化到 events 并实时广播；刷新后的重放会再次应用删除，而不是复活历史消息。

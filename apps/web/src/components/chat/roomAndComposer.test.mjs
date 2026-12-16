@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
+import { realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { resolveBrowserAddressInput } from "../../../../../packages/protocol/src/index.ts";
 import { createComposerDraft } from "../../hooks/composerDraft.ts";
+
+// Canonicalize drive-letter casing on Windows so top-level react/react-dom/server
+// share the exact same module instance that Vite's SSR loader resolves.
+const canonicalRequire = createRequire(realpathSync.native(import.meta.filename));
+const { createElement } = canonicalRequire("react");
+const { renderToStaticMarkup } = canonicalRequire("react-dom/server");
 
 test("composer draft delivers immediate input, functional edits and resets only to active subscribers", () => {
   const draft = createComposerDraft();
@@ -43,7 +49,7 @@ test("ordinary typing only changes toolbar state once and keeps the full send te
   assert.equal(draft.getToolbarSnapshot(), "text");
 });
 
-const webRoot = path.resolve(import.meta.dirname, "../../..");
+const webRoot = realpathSync.native(path.resolve(import.meta.dirname, "../../.."));
 
 test("component render: manual paused room hides 0/0 bar and goal attachment warning avoids nonexistent queue hint", async () => {
   const vite = await createServer({
@@ -54,13 +60,16 @@ test("component render: manual paused room hides 0/0 bar and goal attachment war
   });
 
   try {
-    const [{ RoomChatControls }, { Composer }, { AsterMark }, { BotFace }, { RoomAvatarCollage }, { Sidebar }, { computeChatHeaderMeta }, { DirectHeaderIdentity }, { MessageItem }, { ApprovalCard }, { ChangesDrawer }, { ExternalSessionsModal }, { BrowserPreviewPane }, { AskCard }, { CommandPalette }, { OverviewHubModal }, { AboutAndDreamModal }, { PinnedAppsModal }] = await Promise.all([
+    const [{ RoomChatControls }, { Composer }, { AsterMark }, { BotFace }, { RoomAvatarCollage }, { Sidebar }, { BotRail }, { BotPanel }, { selectRailBots }, { computeChatHeaderMeta }, { DirectHeaderIdentity }, { MessageItem }, { ApprovalCard }, { ChangesDrawer }, { ExternalSessionsModal }, { BrowserPreviewPane }, { AskCard }, { CommandPalette }, { OverviewHubModal }, { AboutAndDreamModal }, { PinnedAppsModal }] = await Promise.all([
       vite.ssrLoadModule("/src/components/chat/RoomChatControls.tsx"),
       vite.ssrLoadModule("/src/components/Composer.tsx"),
       vite.ssrLoadModule("/src/components/AsterMark.tsx"),
       vite.ssrLoadModule("/src/components/BotFace.tsx"),
       vite.ssrLoadModule("/src/components/RoomAvatarCollage.tsx"),
       vite.ssrLoadModule("/src/components/Sidebar.tsx"),
+      vite.ssrLoadModule("/src/components/BotRail.tsx"),
+      vite.ssrLoadModule("/src/components/BotPanel.tsx"),
+      vite.ssrLoadModule("/src/hooks/usePinnedRailBots.ts"),
       vite.ssrLoadModule("/src/components/chat/ChatViewSections.tsx"),
       vite.ssrLoadModule("/src/components/chat/ChatHeaderSections.tsx"),
       vite.ssrLoadModule("/src/components/MessageItem.tsx"),
@@ -74,6 +83,77 @@ test("component render: manual paused room hides 0/0 bar and goal attachment war
       vite.ssrLoadModule("/src/components/AboutAndDreamModal.tsx"),
       vite.ssrLoadModule("/src/components/PinnedAppsModal.tsx"),
     ]);
+
+    // Composer model controls are visible next to send, with the selected level.
+    const quickSettings = {models:[{id:"openai/gpt-6.2-sol",label:"GPT-6.2 Sol",provider:"openai"}],value:"openai/gpt-6.2-sol",
+      effortOptions:[{value:"low",label:"Low"},{value:"max",label:"Max"}],effortValue:"max",
+      onModelChange:async()=>{},onEffortChange:async()=>{}};
+    const quickHtml=renderToStaticMarkup(createElement(Composer,{value:"hello",mode:"execute",boost:true,onModeChange:()=>{},onTurboChange:()=>{},onBoostChange:()=>{},modelSettings:quickSettings,sending:false,running:false,onChange:()=>{},onAttachFiles:()=>{},onSend:()=>{}}));
+    assert.match(quickHtml,/composer-footer has-model-controls/);
+    assert.match(quickHtml,/composer-mode-trigger/);
+    assert.match(quickHtml,/aria-label="执行模式与增强，当前为 执行 · Boost"/);
+    assert.match(quickHtml,/composer-plus-trigger/);
+    assert.match(quickHtml,/aria-label="选择模型，当前为 GPT-6.2 Sol"/);
+    assert.match(quickHtml,/aria-label="选择推理档位，当前为 Max"/);
+    assert.equal(quickHtml.includes("select-menu-hint"), false);
+    assert.ok(quickHtml.indexOf("composer-model-controls") < quickHtml.indexOf("send-button"));
+
+    // BotRail + BotPanel scale gracefully with 16+ bots: default cap to 7 with +9 overflow switcher and panel search/filter/pin.
+    const manyBots = Array.from({ length: 16 }, (_, idx) => ({
+      id: idx === 0 ? "sys" : `bot-${idx}`,
+      name: idx === 0 ? "Zoo World" : `伙伴 ${idx}`,
+      instructions: "",
+      roleDescription: idx === 0 ? "默认主控" : `专职角色 ${idx}`,
+      model: "openai/gpt-6.2-sol",
+      system: idx === 0,
+    }));
+    const railSel = selectRailBots({ bots: manyBots, threads: [], activeThreadId: null, pinnedIds: null });
+    assert.equal(railSel.visibleBots.length, 7);
+    assert.equal(railSel.overflowBots.length, 9);
+    assert.equal(railSel.pinnedSet.has("sys"), true);
+    const explicitSel = selectRailBots({
+      bots: manyBots,
+      threads: [{ id: "t-run", botId: "bot-12", kind: "direct", title: "running", activeTurnId: "turn-1", updatedAt: 99 }],
+      activeThreadId: null,
+      focusedBotId: "bot-14",
+      pinnedIds: ["bot-1", "bot-2"],
+    });
+    assert.equal(explicitSel.pinnedSet.size, 3); // sys + bot-1 + bot-2
+    assert.equal(explicitSel.transientIds.has("bot-12"), true); // running auto-surfaced
+    assert.equal(explicitSel.transientIds.has("bot-14"), true); // focused auto-surfaced
+    assert.equal(explicitSel.visibleBots.length, 5);
+    assert.equal(explicitSel.overflowBots.length, 11);
+
+    const railHtml = renderToStaticMarkup(createElement(BotRail, {
+      bots: manyBots,
+      threads: [],
+      activeThreadId: null,
+      preferredBotId: "",
+      activeBotMood: "idle",
+      onPickBot: () => {},
+      onToggleRailPin: () => {},
+      onResetPreferred: () => {},
+      onManageBots: () => {},
+    }));
+    assert.match(railHtml, /bot-rail-more[^>]*>\s*<span>\+9<\/span>/);
+
+    const panelHtml = renderToStaticMarkup(createElement(BotPanel, {
+      bots: manyBots,
+      rooms: [{ id: "r1", title: "研发组", coordinatorBotId: "sys", threadId: "tr1", members: [{ botId: "sys", name: "Zoo World", model: "openai/gpt-6.2-sol", role: "coordinator", joinedAt: 1 }, { botId: "bot-1", name: "伙伴 1", model: "openai/gpt-6.2-sol", role: "member", joinedAt: 1 }], version: 1, createdAt: 1, updatedAt: 1 }],
+      engine: { defaultModel: "openai/gpt-6.2-sol", models: [{ id: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol", provider: "openai", executable: true }] },
+      threads: [],
+      onToggleRailPin: () => {},
+      onChange: () => {},
+      onDelete: () => {},
+      onClose: () => {},
+    }));
+    assert.equal(panelHtml.includes("bot-panel-toolbar"), true);
+    assert.equal(panelHtml.includes("侧栏固定 (7)"), true);
+    assert.equal(panelHtml.includes("群聊成员 (2)"), true);
+    assert.equal(panelHtml.includes("bot-pin-btn"), true);
+    const busyHtml=renderToStaticMarkup(createElement(Composer,{value:"hello",modelSettings:quickSettings,sending:false,running:true,onChange:()=>{},onAttachFiles:()=>{},onSend:()=>{}}));
+    assert.match(busyHtml,/aria-label="选择模型，当前为 GPT-6.2 Sol"[^>]*disabled/);
+    assert.match(busyHtml,/aria-label="选择推理档位，当前为 Max"[^>]*disabled/);
 
     // 1. 手动群（autoReplies: 0）且 paused: true，空闲时不渲染 0 / 0 与自动回合条
     const manualPausedHtml = renderToStaticMarkup(
@@ -558,8 +638,11 @@ test("component render: manual paused room hides 0/0 bar and goal attachment war
         onPinMessage: () => {},
       }),
     );
+    assert.equal(userMsgHtml.includes("user-message-stack"), true);
     assert.equal(userMsgHtml.includes("user-bubble-actions"), true);
     assert.equal(userMsgHtml.includes("置顶"), true);
+    // Actions sit outside .user-bubble so invisible buttons do not inflate short message bubbles.
+    assert.ok(userMsgHtml.indexOf("</div><div class=\"user-bubble-actions\">") > 0);
 
     const extModalHtml = renderToStaticMarkup(
       createElement(ExternalSessionsModal, {
@@ -800,7 +883,38 @@ test("component render: manual paused room hides 0/0 bar and goal attachment war
     assert.equal(appsHtml.includes("倒计时器"), true);
 
     // 21. 手机端顶栏「更多」菜单包含收纳后的权限/预览/变更/上下文快捷入口
-    const { MoreActionsPopover, CwdConfigPopover } = await vite.ssrLoadModule("/src/components/chat/ChatHeaderSections.tsx");
+    const { MoreActionsPopover, CwdConfigPopover, RunConfigPopover } = await vite.ssrLoadModule("/src/components/chat/ChatHeaderSections.tsx");
+    const newChatRunConfigHtml = renderToStaticMarkup(
+      createElement(RunConfigPopover, {
+        thread: undefined,
+        threadBot: { id: "b1", name: "Vega", instructions: "", model: "pi:opencode-go/deepseek-v4.1-flash" },
+        historyLoading: false,
+        running: false,
+        engine: {
+          models: [{ id: "pi:opencode-go/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", provider: "opencode-go" }],
+          defaultModel: "pi:opencode-go/deepseek-v4.1-flash",
+        },
+        effectiveModel: "pi:opencode-go/deepseek-v4.1-flash",
+        providerLabel: "OpenCode Go",
+        executionLabel: "1 台在线",
+        modelOverridden: false,
+        botDefaultModel: "pi:opencode-go/deepseek-v4.1-flash",
+        botDefaultLabel: "DeepSeek V4.1 Flash",
+        effortOptions: [{ value: "low", label: "Low" }, { value: "high", label: "High" }, { value: "max", label: "Max" }],
+        effortValue: undefined,
+        effortCurrent: "high",
+        onModelChange: async () => {},
+        onFollowBotModel: async () => {},
+        onEffortChange: async () => {},
+        onOpenProvidersPage: () => {},
+        onOpenApiKeysPage: () => {},
+      }),
+    );
+    assert.match(newChatRunConfigHtml, /aria-label="选择模型，当前为 DeepSeek V4\.1 Flash"/);
+    assert.doesNotMatch(newChatRunConfigHtml, /aria-label="选择模型，当前为 DeepSeek V4\.1 Flash"[^>]*disabled/);
+    assert.match(newChatRunConfigHtml, /推理档位/);
+    assert.match(newChatRunConfigHtml, /aria-label="选择推理档位，当前为 默认（high）"/);
+    assert.doesNotMatch(newChatRunConfigHtml, /aria-label="选择推理档位，当前为 默认（high）"[^>]*disabled/);
     const moreMobileHtml = renderToStaticMarkup(
       createElement(MoreActionsPopover, {
         isRoomView: false,

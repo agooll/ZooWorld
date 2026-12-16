@@ -1,9 +1,11 @@
-import { Bot, Home } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Bot, Home, LayoutGrid } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { BotInfo, ThreadInfo } from "../shared/types";
+import { selectRailBots } from "../hooks/usePinnedRailBots";
 import { BotContextMenu, type BotContextMenuAnchor } from "./BotContextMenu";
 import { BotFace, type BotMood } from "./BotFace";
+import { BotRailSwitcher } from "./BotRailSwitcher";
 import { botRailBotActive, botRailStatus, formatBotHoverSummary, recentActiveDirectThreadForBot } from "./uiLayout";
 
 interface BotRailProps {
@@ -15,6 +17,8 @@ interface BotRailProps {
   activeBotId?: string;
   activeBotMood: BotMood;
   engineModels?: Array<{ id: string; executable?: boolean }>;
+  pinnedBotIds?: string[] | null;
+  onToggleRailPin?: (botId: string) => void;
   /** 跳转到该 bot 的对话列表并进入最近会话；无直聊会话时进入该 bot 的待新建对话页。 */
   onPickBot: (bot: BotInfo, threadId?: string) => void;
   /** 右键菜单：新建与该 bot 的直聊会话。 */
@@ -139,6 +143,8 @@ export function BotRail({
   preferredBotId,
   focusedBotId,
   engineModels,
+  pinnedBotIds = null,
+  onToggleRailPin,
   activeBotId,
   activeBotMood,
   onPickBot,
@@ -153,18 +159,27 @@ export function BotRail({
   // 悬停/聚焦名称与职责挂到 body 的固定定位提示：rail 自身 overflow 会裁切内部提示。
   const [tip, setTip] = useState<BotRailTooltipState | null>(null);
   const [contextMenu, setContextMenu] = useState<BotContextMenuAnchor | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [switcherAnchor, setSwitcherAnchor] = useState<DOMRect | null>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+
+  const railSelection = useMemo(
+    () => selectRailBots({ bots, threads, activeThreadId, focusedBotId, preferredBotId, pinnedIds: pinnedBotIds }),
+    [bots, threads, activeThreadId, focusedBotId, preferredBotId, pinnedBotIds],
+  );
 
   if (narrow) return null;
 
   const activeThread = threads.find((thread) => thread.id === activeThreadId);
   const showTip = (bot: BotInfo, options: { active: boolean; isPreferred: boolean }, element: HTMLElement) => {
-    if (contextMenu) return;
+    if (contextMenu || switcherOpen) return;
     const rect = element.getBoundingClientRect();
     const top = Math.min(Math.max(rect.top + rect.height / 2, 28), window.innerHeight - 28);
     const summary = formatBotHoverSummary(bot, options);
     setTip({ ...summary, top, left: rect.right + 10 });
   };
   const hideTip = () => setTip(null);
+  const showSwitcherTrigger = railSelection.overflowBots.length > 0 || railSelection.activeBots.length > 6;
 
   return (
     <>
@@ -183,8 +198,8 @@ export function BotRail({
           </button>
         </div>
 
-        <div className="bot-rail-section" role="list" aria-label="机器人">
-          {bots.filter((bot) => !bot.archivedAt).map((bot) => {
+        <div className="bot-rail-section" role="list" aria-label="常用机器人">
+          {railSelection.visibleBots.map((bot) => {
             const active = botRailBotActive(activeThread, bot.id, focusedBotId);
             const isPreferred = !active && bot.id === preferredBotId;
             const latest = recentActiveDirectThreadForBot(threads, bot.id);
@@ -202,6 +217,7 @@ export function BotRail({
                 onHideTip={hideTip}
                 onContextMenu={(x, y) => {
                   hideTip();
+                  setSwitcherOpen(false);
                   setContextMenu({ bot, x, y });
                 }}
                 onPickBot={() => onPickBot(bot, latest?.id)}
@@ -211,17 +227,64 @@ export function BotRail({
         </div>
 
         <div className="bot-rail-bottom">
+          {showSwitcherTrigger && (
+            <button
+              ref={moreBtnRef}
+              type="button"
+              className={`bot-rail-more ${switcherOpen ? "is-open" : ""} ${railSelection.overflowBots.length > 0 ? "has-overflow" : ""}`}
+              aria-haspopup="dialog"
+              aria-expanded={switcherOpen}
+              aria-label={
+                railSelection.overflowBots.length > 0
+                  ? `展开其余 ${railSelection.overflowBots.length} 个伙伴并搜索切换`
+                  : `搜索全部 ${railSelection.activeBots.length} 个伙伴`
+              }
+              title={
+                railSelection.overflowBots.length > 0
+                  ? `还有 ${railSelection.overflowBots.length} 个伙伴（点击搜索切换或固定到侧栏）`
+                  : `搜索全部 ${railSelection.activeBots.length} 个伙伴`
+              }
+              onClick={() => {
+                hideTip();
+                setContextMenu(null);
+                setSwitcherAnchor(moreBtnRef.current?.getBoundingClientRect() ?? null);
+                setSwitcherOpen((prev) => !prev);
+              }}
+            >
+              {railSelection.overflowBots.length > 0 ? (
+                <span>+{railSelection.overflowBots.length}</span>
+              ) : (
+                <LayoutGrid size={16} />
+              )}
+            </button>
+          )}
           <button type="button" className="bot-rail-tool" onClick={onManageBots} aria-label="机器人管理" title="机器人管理">
             <Bot size={18} />
           </button>
         </div>
       </aside>
-      <BotRailTooltip tip={contextMenu ? null : tip} />
+      <BotRailTooltip tip={contextMenu || switcherOpen ? null : tip} />
+      <BotRailSwitcher
+        open={switcherOpen}
+        anchorRect={switcherAnchor}
+        activeBots={railSelection.activeBots}
+        overflowBots={railSelection.overflowBots}
+        pinnedSet={railSelection.pinnedSet}
+        activeBotId={focusedBotId || activeBotId}
+        threads={threads}
+        engineModels={engineModels}
+        onPickBot={onPickBot}
+        onTogglePin={onToggleRailPin}
+        onManageBots={onManageBots}
+        onClose={() => setSwitcherOpen(false)}
+      />
       <BotContextMenu
         anchor={contextMenu}
         onClose={() => setContextMenu(null)}
         onNewThread={onNewThreadWithBot}
         onOpenThreads={(target) => onPickBot(target, recentActiveDirectThreadForBot(threads, target.id)?.id)}
+        pinnedOnRail={contextMenu ? railSelection.pinnedSet.has(contextMenu.bot.id) : false}
+        onToggleRailPin={onToggleRailPin ? (target) => onToggleRailPin(target.id) : undefined}
         onEditBot={(target) => (onEditBot ? onEditBot(target) : onManageBots())}
         onSetupBot={onSetupBot}
         onDeleteBot={(target) => onDeleteBot?.(target)}

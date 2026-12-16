@@ -4,7 +4,7 @@
 
 Zoo World 将聊天、多个 Bot 的协作、长程任务、上下文管理、长期记忆、工具调用及人工审批整合在同一工作台中。核心设计是将持久化任务状态与本机执行环境分离：控制面负责任务编排、事件同步和状态恢复，Daemon 负责连接模型、执行本机工具及管理代码工作区。
 
-> 当前版本：`0.1.0`（开发阶段）。本文于 2026-12-11 按当前源码更新。功能列表描述仓库中的实现，不代表所有模型、外部平台或生产部署均已完成端到端验收。
+> 当前版本：`0.1.0`（开发阶段）。本文于 2026-12-16 按当前源码更新。功能列表描述仓库中的已实现模块与自动化测试覆盖，依赖真实外部账号、Docker 实机或系统硬件交互的场景见[能力演进与真机核验边界](docs/ZooWorld-能力演进待执行清单.md)。
 >
 > Zoo World 原名 Aster Personal Agent。为保持配置、协议及历史数据兼容，部分 npm 包名、内部类型、环境变量和数据文件仍使用 `aster` 前缀。
 
@@ -12,15 +12,12 @@ Zoo World 将聊天、多个 Bot 的协作、长程任务、上下文管理、�
 
 | 能力 | 当前实现 |
 |---|---|
-| 会话与多 Bot | 独立人格、默认模型、权限、技能与运行预算；私聊、群聊话题、协调者、@mention、智能路由、成员静音、异步子任务委派 |
-| 长程任务 | Goal Controller、步骤依赖 DAG、计划起草、检查点、结构化验证、受控重试/重规划、人工验收与写回 |
-| 自主推进 | 会话/房间 Boost、回查与等待、待办、用户优先插队、定时任务与目录监听；循环、连续失败及预算熔断 |
-| 上下文工程 | 模型上下文窗口解析、提示预算与分区裁剪、主动/手动压缩、历史保留、结构化摘要、跨 Bot 交接证据 |
-| 长期记忆 | 全局、用户、房间及会话记忆（含 Bot 关联）；词法索引、相关度排序、记忆提议与纠正抽取、版本替代、Dream 整理建议 |
-| 模型与执行引擎 | Multi-ACP + 本机 Pi RPC；API Provider、原生协议适配、模型发现、执行机能力路由 |
-| 工具与工作区 | MCP/Skill 管理、权限矩阵、Turbo、受控浏览器与人工接管、附件解析、文件预览、Git Diff、提交与撤销 |
-| 外部生态 | Feishu、Telegram、DingTalk、WeCom 消息通道、IMAP/SMTP 邮件；团队/Bot Markdown 配置包与状态快照 |
-| 客户端体验 | Web、Electron Windows 桌面、PWA、独立 Android Capacitor 外壳；待办收件箱、总览、执行详情和灵动悬浮窗 |
+| Personal Agent 运行时 | 控制面（Workers + SQLite DO）与本机执行面（Node.js Daemon 反向 WebSocket）分离；多执行机能力路由与离线幂等排队（Multi-Node Daemon Pool）；支持条件等待（`wait_until`）、延时回查、定时 Routine、实时 Steer/中断改道与外部事件触发器（Webhook HMAC-SHA256 / RSS / 网页监控） |
+| Multi-Agent 协作与长程任务 | 多 Bot 独立人格/模型/权限/技能与独立会话；私聊、群聊、定向 @ / 启发式+LLM 智能路由、协调者与跨模型复核（`ask_model`）；证据化跨 Bot 交接（长报告分段回读）；Goal 步骤依赖 DAG、检查点、**Time-Travel 节点/步骤事务分叉**、Boost 预算/循环熔断及六角色 Worktree/副本隔离并行开发与哈希防篡改回写 |
+| 分层记忆注入与上下文工程 | 模型窗口分区预算、`min(75%, 160K)` 主动压缩与红线保留；基于 `memory_version` 的续用会话增量 Delta 注入与分层装配（用户画像/召回记忆/负反馈/断点）；`global / user / room / thread` 四级作用域隔离、**Embedding + BM25 + RRF 混合语义检索**（30s 失败冷却自动降级词法）、无冲突自动采纳/冲突人工确认与夜间 Dream 整理 |
+| 隐私安全与可控性 | 控制面零明文密钥；出站 **DLP 可逆脱敏与隐私路由**（私钥/API Key/身份证/银行卡校验，支持 `off / redact / force_local / block` 涉密切本地模型）；Sentinel 高危红线、脚本 SHA-256 防篡改校验、非 Git 目录文件快照一键回滚、高风险动作 Dry-Run 预演与实测/估算分离费用账单硬熔断 |
+| 模型引擎、工具与评测 | Multi-ACP（8 种预设 + 自定义）+ 本机 Pi RPC + 槽级独立进程/Watchdog 与 DSML 流式净化；22 个内置 MCP 工具与构建期实启校验、受控浏览器人工接管、文档处理/OCR、内置 Agent 回归评测库（Agent Eval）与 `doctor` / `smoke` 诊断门禁 |
+| 客户端与生态 | Web、Electron Windows 桌面（全局快速捕获、协同编辑画布、托盘后台）、PWA、Android 外壳；Feishu/Telegram/DingTalk/WeCom、IMAP/SMTP 与 CalDAV 日历同步 |
 
 ### 架构总览
 
@@ -70,13 +67,13 @@ flowchart LR
 - **Routines / 回查**：定时调度、单次任务、文件夹事件与条件回查；任务实际执行依赖可用 Daemon、引擎、权限和来源校验。
 - **收件箱与总览**：集中待审批、待确认记忆、受阻目标；总览提供后台任务状态以及暂停操作。
 
-### 上下文与长期记忆
+### 上下文治理与分层记忆注入
 
 `context-budget.ts` 按模型规格计算可用窗口，预留输出和协议开销，区分必需任务约束、上游证据、检查点、记忆及普通历史。Token 估算和模型实际用量分开记录。主动压缩触发判断使用模型窗口的 75% 与 160,000 Token 中较小的阈值；支持 `/compact` 或上下文面板手动触发。
 
-`context-compaction.ts` 在压缩前尝试提取有价值的纠正与画像信息，整理历史摘要、未完成事项、工作集、已成功写入记录和用户禁止事项，并记录压缩前后估算；重建 ACP 会话上下文。原始会话记录与摘要是不同层级，压缩结果不能代替原始证据。
+`context-compaction.ts` 与 `turn-context.ts` 在压缩前提取纠正与画像信息并逐字保留用户红线禁令；续用会话时基于 `memory_version` 与 `last_memory_synced_at` 执行**增量记忆 Delta 注入**（避免全量重灌），并分层装配用户画像、召回记忆、置顶重点、负反馈信号与上次中断断点上下文。
 
-长期记忆支持 `proposed`、`accepted`、`rejected`、`superseded` 等状态及作用域隔离。当前召回采用规范化键、关键词、中英文词法和同义词扩展，结合相关度、时效及置信度排序；**不是向量数据库或语义 RAG 的完成声明**。Memory Dream 用于生成整理/合并建议，记忆提议与冲突需要按规则处理。执行详情提供选择到的记忆标识及来源，不披露完整记忆正文。
+长期记忆支持 `proposed`、`accepted`、`rejected`、`superseded` 等状态及 `global / user / room / thread` 四级作用域隔离（群聊事实强锁 `room` 防止污染个人全局画像）。检索端已实现 **Embedding + BM25 + RRF 混合语义召回**（`memory-semantic.ts` / `memory-index.ts`，支持本地 Ollama / LM Studio 自动探测、内容哈希向量缓存，以及 Embedding 不可用时 30s 冷却自动降级词法），结合相关度、时效及置信度排序；Memory Dream 负责生成去重/合并/冲突/过期建议。执行详情记录本轮选中的记忆 ID 与来源，不披露完整记忆正文。
 
 ### 工具、权限与模型
 
@@ -84,6 +81,18 @@ flowchart LR
 - Pi RPC 接入 OpenAI-compatible、Anthropic Messages、Google Generative AI 协议；支持本机 Ollama / LM Studio 预设、API 连通性检测、模型目录发现。实际可用模型以提供方返回及本机授权为准。
 - 外部 MCP 支持 stdio/http，受权限策略、变量白名单和执行模式限制；不会保证任意导入插件都兼容。受控浏览器的导航与操作、实时预览和人工接管由本机执行；登录/MFA 等由用户完成。
 - 支持 PDF、Word（DOCX）、Excel（XLSX）、PowerPoint（PPTX）的读取、生成、文字替换与导出。扫描 PDF 和图片可按页做中英文 OCR。聊天回复显示文件名、文字预览和下载链接。另支持 Markdown、CSV、代码、HTML 预览及工作区 Diff。
+
+### 模型推理档位
+
+在聊天输入框底部、发送按钮旁可直接切换模型及推理档位，顶部运行配置也保留选择入口。选择当前模型支持的级别，下轮消息生效。ACP 模型会读取引擎实际公开的档位。API/Pi 模型根据已知提供方模型能力展示选项，由执行端在发送提示词前设置并回读确认。OpenCode Go 的 DeepSeek V4.1 Flash 支持 Low、High、Max，默认 High；其他模型以其可用档位为准。
+
+### 记忆自动采纳与隔离
+
+普通记忆自动保存；同范围冲突与证据不足的全体共享记忆才需确认。群聊事实绑定原房间，后台分会话提取，夜间整理不会混合不同归属。详见[记忆修复与验收](docs/ZooWorld-记忆隔离与自动采纳修复.md)。
+
+### 功能回归
+
+内置工具的注册、审批、执行及桌面打包检查已纳入回归测试。详见[功能闭环回归](docs/ZooWorld-功能闭环回归.md)。
 
 ### 工作台
 
@@ -228,15 +237,17 @@ npm run dev:daemon -- --workspace "D:/work"
 ## 工程质量与验证
 
 ```sh
+npm run doctor             # 统一环境诊断与依赖/MCP/引擎自检（支持 --json / --offline）
+npm run smoke:capabilities # 隔离临时目录端到端能力冒烟与真机核对单
 npm run typecheck          # 各 TypeScript workspace 类型检查
-npm test                   # 已配置的 Web / Worker / Daemon 单元测试
+npm test                   # Web / Worker / Daemon 全仓自动化测试
 npm run build              # workspace 构建
 npm run check:file-limits  # 源码行数守卫
 npm run check:duplicates   # 重复代码基线检查
 npm run check:archify      # Archify 架构门禁，需配置对应 CLI
 ```
 
-[CI](.github/workflows/ci.yml) 包含依赖安装、类型检查、单元测试、构建及质量门禁；Archify 在运行器未提供 CLI 或配置时会提示未执行。测试覆盖与实际服务的端到端可用性是两回事。最近一次本地回归（2026-12-11）Web 与 Worker 单测通过；Daemon ACP 子进程清理相关测试存在失败，详见 [路线图与验证边界](docs/roadmap-backlog.md)，尚未完成真实长程与跨设备端到端验收。
+[CI](.github/workflows/ci.yml) 包含依赖安装、类型检查、单元测试、构建及质量门禁；桌面构建同时实启打包后的 MCP 进程核验 22 个内置工具的 `tools/list` 注册表与 Schema。当前全仓覆盖 Worker、Daemon、Web、Desktop 与 Doctor **490+ 项自动化回归测试**；依赖真实外部账号、Docker 实机或系统硬件交互的验收边界详见[能力演进与验收清单](docs/ZooWorld-能力演进待执行清单.md)。
 
 ## 主要 API 入口
 
@@ -257,6 +268,10 @@ npm run check:archify      # Archify 架构门禁，需配置对应 CLI
 
 ## 文档导航
 
+- [能力演进与验收清单（W0–W3）](docs/ZooWorld-能力演进待执行清单.md)
+- [工作台与并行开发验收](docs/ZooWorld-工作台与能力验收.md)
+- [记忆隔离与自动采纳修复](docs/ZooWorld-记忆隔离与自动采纳修复.md)
+- [功能闭环回归](docs/ZooWorld-功能闭环回归.md)
 - [Windows 桌面版](apps/desktop/README.md)
 - [PWA 与 Android 客户端](mobile/README.md)
 - [产品路线图与验收边界](docs/roadmap-backlog.md)

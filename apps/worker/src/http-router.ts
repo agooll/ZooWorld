@@ -39,11 +39,12 @@ import type {
   CloudToDaemon,
 } from "../../../packages/protocol/src/index.ts";
 import { asNumber, asString, jsonResponse, type Row } from "./do-utils.ts";
+import { consumeMobilePairingCode, createMobilePairingCode } from "./mobile-pairing.ts";
 import { mergeImportedEcosystem, readImportedEcosystem, removeImportedEcosystemItem } from "./ecosystem-store.ts";
 import { parseGoalDraftFromPrompt } from "./goal-draft.ts";
 import { routeAutonomyRequests } from "./http-router-autonomy.ts";
 import { routeAgentExtras } from "./http-router-extras.ts";
-import { nextFlexibleRunAt } from "./routines.ts";
+import { setRoutineEnabled, deleteRoutineRecord } from "./routine-control.ts";
 import type { UserQuestionWaitEntry } from "./user-questions.ts";
 
 export interface HttpRouterContext {
@@ -201,6 +202,22 @@ export interface HttpRouterContext {
 }
 
 async function routeSettingsAndProfiles(ctx: HttpRouterContext, url: URL, request: Request): Promise<Response | null> {
+  if (url.pathname === "/api/mobile/pair/create" && request.method === "POST") {
+    let label = "mobile";
+    try {
+      const body = await request.json() as { label?: unknown };
+      if (typeof body?.label === "string" && body.label.trim()) label = body.label.trim();
+    } catch { /* optional body */ }
+    const created = createMobilePairingCode(ctx, { label });
+    return Response.json(created, { status: 200, headers: { "cache-control": "no-store" } });
+  }
+  if (url.pathname === "/api/mobile/pair/exchange" && request.method === "POST") {
+    let body: { code?: unknown } | null = null;
+    try { body = await request.json() as { code?: unknown }; } catch { return jsonResponse({ error: "无效配对请求" }, 400); }
+    const res = consumeMobilePairingCode(ctx, body?.code);
+    if (!res.ok) return Response.json({ error: res.error }, { status: 401, headers: { "cache-control": "no-store" } });
+    return Response.json({ ok: true }, { status: 200, headers: { "cache-control": "no-store" } });
+  }
   if (url.pathname === "/api/bootstrap" && request.method === "GET") {
     return jsonResponse(ctx.bootstrap(url.searchParams.get("thread") ?? undefined, url.searchParams.get("page") === "1"));
   }
@@ -459,46 +476,8 @@ async function routeRoutinesAndRooms(ctx: HttpRouterContext, url: URL, request: 
     }
   }
   const routineMatch = url.pathname.match(/^\/api\/routines\/([^/]+)$/);
-  if (routineMatch && request.method === "DELETE") {
-    const id = decodeURIComponent(routineMatch[1]!);
-    const row = ctx.one("SELECT * FROM routines WHERE id = ?", id);
-    if (!row) return jsonResponse({ error: "定时任务不存在" }, 404);
-    ctx.sql.exec("DELETE FROM routine_runs WHERE routine_id = ?", id);
-    ctx.sql.exec("DELETE FROM routines WHERE id = ?", id);
-    await ctx.scheduleAlarm();
-    ctx.syncFolderWatchers();
-    ctx.publish("routine.deleted", { routineId: id });
-    return jsonResponse({ deleted: id });
-  }
-  if (routineMatch && request.method === "PATCH") {
-    const body = await request.json() as { enabled?: boolean; runAt?: number };
-    const id = decodeURIComponent(routineMatch[1]!);
-    const row = ctx.one("SELECT * FROM routines WHERE id = ?", id);
-    if (!row) return jsonResponse({ error: "定时任务不存在" }, 404);
-    if (typeof body.enabled !== "boolean") return jsonResponse({ error: "enabled 必须为布尔值" }, 400);
-    const isFolder = row.trigger_type === "folder";
-    const scheduleMode = row.schedule_mode === "once" ? "once" : "cron";
-    let next = 0;
-    if (body.enabled && !isFolder) {
-      if (scheduleMode === "once") {
-        const candidate = typeof body.runAt === "number" && Number.isFinite(body.runAt) ? body.runAt : asNumber(row.run_at);
-        if (!candidate || candidate <= Date.now()) {
-          return jsonResponse({ error: "单次任务预设时间已过，请重新设定时间或点击「立即运行」" }, 400);
-        }
-        next = candidate;
-      } else {
-        next = nextFlexibleRunAt(asString(row.cron), asString(row.timezone), Date.now());
-      }
-    } else if (!isFolder) {
-      next = asNumber(row.next_run_at);
-    }
-    ctx.sql.exec("UPDATE routines SET enabled = ?, next_run_at = ? WHERE id = ?", body.enabled ? 1 : 0, next, id);
-    await ctx.scheduleAlarm();
-    ctx.syncFolderWatchers();
-    const routine = ctx.routineFromRow(ctx.one("SELECT * FROM routines WHERE id = ?", id)!);
-    ctx.publish("routine.upsert", { routine });
-    return jsonResponse({ routine });
-  }
+  if (routineMatch && request.method === "DELETE") return deleteRoutineRecord(ctx,decodeURIComponent(routineMatch[1]!));
+  if (routineMatch && request.method === "PATCH") return setRoutineEnabled(ctx,decodeURIComponent(routineMatch[1]!),await request.json() as {enabled?:boolean;runAt?:number});
   if (url.pathname === "/api/rooms" && request.method === "GET") return jsonResponse({ rooms: ctx.rooms() });
   if (url.pathname === "/api/rooms" && request.method === "POST") return ctx.createRoom(await request.json());
   const roomDeleteMatch = url.pathname.match(/^\/api\/rooms\/([^/]+)$/);
@@ -707,8 +686,8 @@ async function handlePatchThread(ctx: HttpRouterContext, threadId: string, reque
   const requestedEffort = body.effort === null
     ? undefined
     : typeof body.effort === "string" ? body.effort.trim() : modelChanged ? undefined : current.effort;
-  if (requestedEffort && catalogEfforts && catalogEfforts.length > 0 && !catalogEfforts.some((option) => option.value === requestedEffort)) {
-    return jsonResponse({ error: `模型 ${nextModel} 不支持档位 ${requestedEffort}，请重新选择`, code: "EFFORT_UNSUPPORTED", efforts: catalogEfforts }, 409);
+  if (requestedEffort && ((isDirectModelReference(nextModel) && !catalogEfforts?.length) || (catalogEfforts?.length && !catalogEfforts.some((option) => option.value === requestedEffort)))) {
+    return jsonResponse({ error: `模型 ${nextModel} 不支持档位 ${requestedEffort}，请重新选择`, code: "EFFORT_UNSUPPORTED", efforts: catalogEfforts ?? [] }, 409);
   }
   const clearAcpSession = cwdChanged || (modelChanged && (isDirectModelReference(current.model) || isDirectModelReference(nextModel)));
   const archivedSql = body.archived === undefined ? "" : ", archived_at = ?";
@@ -937,7 +916,10 @@ async function routeApprovalsModelsAndEcosystem(ctx: HttpRouterContext, url: URL
     try { body = await request.json() as { model?: unknown }; } catch { return jsonResponse({ error: "请求内容无效" }, 400); }
     const model = typeof body.model === "string" ? body.model.trim() : "";
     if (!model || model.length > 300) return jsonResponse({ error: "模型标识无效", code: "INVALID_MODEL" }, 400);
-    if (isDirectModelReference(model)) return jsonResponse({ model, status: "unsupported", error: "API 模型不提供 ACP 推理档位" });
+    if (isDirectModelReference(model)) {
+      const info = ctx.engine().models.find(item => item.id === model);
+      return jsonResponse({ model, status: info?.efforts?.length ? "ok" : "unsupported", efforts: info?.efforts ?? [], current: info?.effortDefault });
+    }
     const daemon = ctx.onlineDaemonRows().find((row) => asString(row.daemon_id) === ctx.primaryDaemonId()) ?? ctx.onlineDaemonRows()[0];
     const daemonId = daemon ? asString(daemon.daemon_id) : "";
     const connectionEpoch = daemon ? asNumber(daemon.connection_epoch) : 0;

@@ -227,28 +227,31 @@ interface CToolPolicySpec {
   requiresConnectorCheck?: boolean;
 }
 
-const C_TOOL_POLICIES: readonly CToolPolicySpec[] = [
-  { tool: "memory_search", capKey: "memorySearch", permKey: "read_messages", requiresConnectorCheck: true },
-  { tool: "memory_propose", capKey: "memoryPropose", permKey: "connector", requiresConnectorCheck: true },
-  { tool: "ask_bot", capKey: "delegate", permKey: "agent_delegation", roomOnly: true, requiresConnectorCheck: true },
-  { tool: "ask_model", capKey: "memorySearch", permKey: "agent_delegation" },
-  { tool: "read_handoff", capKey: "readHandoff", permKey: "read_messages", roomOnly: true },
-  { tool: "browser_control", capKey: "browserControl", permKey: "computer" },
-  { tool: "list_bots", capKey: "memorySearch", permKey: "read_messages" },
-  { tool: "manage_room", capKey: "memoryPropose", permKey: "agent_delegation" },
-  { tool: "create_bot", capKey: "memoryPropose", permKey: "agent_delegation" },
-  { tool: "ask_user", capKey: "memorySearch", permKey: "read_messages" },
-  { tool: "check_back", capKey: "memorySearch", permKey: "read_messages" },
-  { tool: "wait_until", capKey: "memorySearch", permKey: "read_messages" },
-  { tool: "todo_update", capKey: "memorySearch", permKey: "read_messages" },
-  { tool: "document_read", capKey: "documentTools", permKey: "read_messages" },
-  { tool: "document_create", capKey: "documentTools", permKey: "read_messages" },
-  { tool: "document_edit", capKey: "documentTools", permKey: "read_messages" },
-  { tool: "document_convert", capKey: "documentTools", permKey: "read_messages" },
-  { tool: "document_ocr", capKey: "documentTools", permKey: "read_messages" },
-  { tool: "document_export", capKey: "documentTools", permKey: "read_messages" },
-  { tool: "schedule_routine", capKey: "memoryPropose", permKey: "connector" },
-];
+const C_TOOL_POLICY_MAP: Record<CToolName, Omit<CToolPolicySpec,"tool">> = {
+  memory_search: { capKey: "memorySearch", permKey: "read_messages", requiresConnectorCheck: true },
+  memory_propose: { capKey: "memoryPropose", permKey: "connector", requiresConnectorCheck: true },
+  ask_bot: { capKey: "delegate", permKey: "agent_delegation", roomOnly: true, requiresConnectorCheck: true },
+  ask_model: { capKey: "memorySearch", permKey: "agent_delegation" },
+  read_handoff: { capKey: "readHandoff", permKey: "read_messages", roomOnly: true },
+  browser_control: { capKey: "browserControl", permKey: "computer" },
+  list_bots: { capKey: "memorySearch", permKey: "read_messages" },
+  manage_room: { capKey: "memoryPropose", permKey: "agent_delegation" },
+  create_bot: { capKey: "memoryPropose", permKey: "agent_delegation" },
+  delete_bot: { capKey: "memoryPropose", permKey: "agent_delegation" },
+  ask_user: { capKey: "memorySearch", permKey: "read_messages" },
+  check_back: { capKey: "memorySearch", permKey: "read_messages" },
+  wait_until: { capKey: "memorySearch", permKey: "read_messages" },
+  todo_update: { capKey: "memorySearch", permKey: "read_messages" },
+  manage_skill: { capKey: "memoryPropose", permKey: "read_messages" },
+  document_read: { capKey: "documentTools", permKey: "read_messages" },
+  document_create: { capKey: "documentTools", permKey: "read_messages" },
+  document_edit: { capKey: "documentTools", permKey: "read_messages" },
+  document_convert: { capKey: "documentTools", permKey: "read_messages" },
+  document_ocr: { capKey: "documentTools", permKey: "read_messages" },
+  document_export: { capKey: "documentTools", permKey: "read_messages" },
+  schedule_routine: { capKey: "memoryPropose", permKey: "connector" },
+};
+const C_TOOL_POLICIES: readonly CToolPolicySpec[] = Object.entries(C_TOOL_POLICY_MAP).map(([tool, spec]) => ({ tool: tool as CToolName, ...spec }));
 
 /** 计算引擎能力 ∩ 机器人权限 ∩ 房间权限 ∩ 轮次要求的统一交集。 */
 export function intersectTurnCapabilities(input: TurnCapabilityIntersectionInput): TurnCapabilityIntersection {
@@ -321,30 +324,8 @@ export function checkTurnCapabilityRequirements(params: {
     return { ok: false, code: "MODEL_CAPABILITY_UNSUPPORTED", reason: "当前引擎不具备运行本地测试命令能力（runTests=false）" };
   }
   if (requestedCTools && requestedCTools.length > 0) {
-    const toolCapMap: Record<CToolName, keyof EngineCapabilityMatrix> = {
-      memory_search: "memorySearch",
-      memory_propose: "memoryPropose",
-      ask_bot: "delegate",
-      read_handoff: "readHandoff",
-      browser_control: "browserControl",
-      ask_model: "memorySearch",
-      list_bots: "memorySearch",
-      manage_room: "memoryPropose",
-      create_bot: "memoryPropose",
-      ask_user: "memorySearch",
-      check_back: "memorySearch",
-      wait_until: "memorySearch",
-      todo_update: "memorySearch",
-      document_read: "documentTools",
-      document_create: "documentTools",
-      document_edit: "documentTools",
-      document_convert: "documentTools",
-      document_ocr: "documentTools",
-      document_export: "documentTools",
-      schedule_routine: "memoryPropose",
-    };
     for (const tool of requestedCTools) {
-      const capKey = toolCapMap[tool];
+      const capKey = C_TOOL_POLICY_MAP[tool]?.capKey;
       if (!engineCaps[capKey]) {
         return {
           ok: false,

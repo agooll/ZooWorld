@@ -16,6 +16,8 @@
   ],
   "scripts": {
     "check:runtime": "node scripts/check-runtime.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "smoke:capabilities": "node scripts/smoke-capabilities.mjs",
     "check:file-limits": "node scripts/check-file-limits.mjs",
     "check:duplicates": "node scripts/check-duplicates.mjs",
     "check:archify": "node scripts/check-archify.mjs",

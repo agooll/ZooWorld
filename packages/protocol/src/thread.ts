@@ -254,11 +254,12 @@ export interface TeamChangeReceiptInfo {
   id: string;
   turnId?: string;
   threadId: string;
-  kind: "create_bot" | "manage_room";
+  kind: "create_bot" | "delete_bot" | "manage_room";
   action: string;
   targetId: string;
   summary: string;
   undoneAt?: number;
+  undoable?: boolean;
   createdAt: number;
 }
 
@@ -543,33 +544,21 @@ export const C_TOOL_NAMES = [
   "list_bots",
   "manage_room",
   "create_bot",
+  "delete_bot",
   "ask_user",
   "check_back",
   "wait_until",
   "schedule_routine",
   "todo_update",
+  "manage_skill",
   ...DOCUMENT_TOOLS,
 ] as const;
 
 /** C v1 暴露给模型的本机工具；ask_bot/read_handoff 只在房间可用，browser_control 受 computer 权限约束。 */
 export type CToolName = (typeof C_TOOL_NAMES)[number];
 
-export const PI_SUPPORTED_C_TOOLS: readonly CToolName[] = [
-  "memory_search",
-  "memory_propose",
-  "list_bots",
-  "manage_room",
-  "create_bot",
-  "ask_model",
-  "ask_user",
-  "read_handoff",
-  "browser_control",
-  "check_back",
-  "wait_until",
-  "schedule_routine",
-  "todo_update",
-  ...DOCUMENT_TOOLS,
-];
+// Pi has no in-room delegate capability; other built-in tools use the shared MCP gateway.
+export const PI_SUPPORTED_C_TOOLS: readonly CToolName[] = C_TOOL_NAMES.filter(tool => tool !== "ask_bot");
 
 export interface CheckBackInfo {
   id: string;

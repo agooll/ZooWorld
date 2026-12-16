@@ -47,13 +47,13 @@ test("generic ACP discovers modern and legacy models and rejects unsupported sel
   const script = `
     import readline from "node:readline";
     const legacy = process.argv[1] === "legacy";
-    let model = "one";
+    let model = "one", effort = "medium";
     const configs = () => [{
       id: "engine-model", category: "model", currentValue: model,
       options: [{ group: "models", options: [
         { value: "one", name: "Model One" }, { value: "two", name: "Model Two" }
       ] }]
-    }];
+    }, {id:"reasoning_effort",category:"thought_level",currentValue:effort,options:[{group:"levels",options:[{value:"low",name:"Low"},{value:"medium",name:"Medium"},{value:"high",name:"High"},{value:"max",name:"Max"}]}]}];
     for await (const line of readline.createInterface({ input: process.stdin })) {
       const req = JSON.parse(line);
       let result = {};
@@ -62,7 +62,8 @@ test("generic ACP discovers modern and legacy models and rejects unsupported sel
       if (req.method === "session/new") result = legacy
         ? { sessionId: "test", models: { availableModels: [{ modelId: "two", name: "Model Two" }] } }
         : { sessionId: "test", configOptions: configs() };
-      if (req.method === "session/set_model" || req.method === "session/set_config_option") {
+      if (req.method === "session/set_config_option" && req.params.configId === "reasoning_effort" && !legacy) { effort=req.params.value; result={configOptions:configs()}; }
+      else if (req.method === "session/set_model" || req.method === "session/set_config_option") {
         const expected = legacy ? req.method === "session/set_model" : req.params.configId === "engine-model";
         const selection = legacy ? req.params.modelId : req.params.value;
         if (!expected || selection !== "two") error = { code: -32602, message: "invalid selection" };
@@ -81,7 +82,12 @@ test("generic ACP discovers modern and legacy models and rejects unsupported sel
     });
     try {
       assert.deepEqual((await client.probeModels()).at(-1), { id: "two", label: "Model Two" });
-      const result = await client.startTurn({ turnId: "select", model: "two", prompt: "hello", cwd: process.cwd() });
+      if(mode==="modern"){
+        const probe=await client.probeConfig("two");
+        assert.deepEqual(probe.efforts?.map(x=>x.value),["low","medium","high","max"]);
+      }
+      const result = await client.startTurn({ turnId: "select", model: "two", prompt: "hello", cwd: process.cwd(), ...(mode==="modern"?{effort:"max"}:{}) });
+      if(mode==="modern"){assert.equal(result.effort,"max");assert.equal(result.effortConfirmed,true);}
       assert.equal(result.stopReason, "end_turn");
       await assert.rejects(
         client.startTurn({ turnId: "reject", model: "unknown", prompt: "hello", cwd: process.cwd() }),

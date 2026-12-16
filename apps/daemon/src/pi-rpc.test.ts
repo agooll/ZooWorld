@@ -218,3 +218,82 @@ test("Pi retry cap is raised to 20, output defaults to >=16k with vision input s
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("Go DeepSeek reasoning levels are exposed and verified before prompt", async () => {
+  const {resolvePiReasoning}=await import("../../../packages/protocol/src/pi-reasoning.ts");
+  const {configurePiEffort}=await import("./pi-reasoning.ts");
+  const profile={profileId:"p",label:"Go",baseUrl:"https://opencode.ai/inference/go/openai/v1",apiKey:"fake",modelId:"deepseek-v4.1-flash"};
+  const input={turnId:"t",prompt:"test",cwd:".",sessionKey:"s",profile,effort:"max"};
+  const capability=resolvePiReasoning(profile.baseUrl,profile.modelId);
+  assert.deepEqual(capability?.options.map(x=>x.value),["low","high","max"]);
+  assert.equal(resolvePiReasoning("https://unknown.example/v1",profile.modelId),undefined);
+  const model=JSON.parse(buildModelsConfig(input)).providers["aster-local"].models[0];
+  assert.equal(model.reasoning,true);
+  assert.equal(model.thinkingLevelMap.max,"max");
+  assert.equal(model.compat.thinkingFormat,"deepseek");
+  const commands:string[]=[];
+  let current="high";
+  const request=async (command:string,body:Record<string,unknown>)=>{
+    commands.push(command);
+    if(command==="get_available_thinking_levels")return {success:true,data:{levels:["low","high","max"]}};
+    if(command==="set_thinking_level"){current=String(body.level);return {success:true};}
+    return {success:true,data:{thinkingLevel:current}};
+  };
+  assert.equal(await configurePiEffort(input,request),"max");
+  assert.deepEqual(commands,["get_available_thinking_levels","set_thinking_level","get_state"]);
+  assert.equal(await configurePiEffort({...input,effort:undefined},request),"high");
+  await assert.rejects(()=>configurePiEffort({...input,effort:"medium"},request),/Unsupported/);
+  await assert.rejects(()=>configurePiEffort(input,async(command)=>command==="get_available_thinking_levels"?{success:true,data:{levels:["low","high","max"]}}:command==="set_thinking_level"?{success:true}:{success:true,data:{thinkingLevel:"high"}}),/did not confirm/);
+});
+
+test("generated Pi guard is self-contained and preserves every first-party tool argument", async () => {
+  const {GUARD_EXTENSION}=await import("./pi-policy.ts");
+  const {PI_SUPPORTED_C_TOOLS,C_TOOL_NAMES,stableStringify}=await import("../../../packages/protocol/src/index.ts");
+  const {cToolNameFrom}=await import("./acp-permissions.ts");
+  const {default:guard}=await import("data:text/javascript;base64,"+Buffer.from(GUARD_EXTENSION).toString("base64"));
+  let handler: (event:unknown,context:unknown)=>Promise<unknown>;
+  guard({on:(name:string,fn:typeof handler)=>{assert.equal(name,"tool_call");handler=fn;}});
+  for (const name of ["read","ls","bash","powershell",...PI_SUPPORTED_C_TOOLS,...PI_SUPPORTED_C_TOOLS.map(n=>"mcp__aster__"+n)]) {
+    const nested={items:[{id:"a",text:"Task",status:"pending"}],rows:[["a",1],["b",2]],text:"x".repeat(5000)};
+    const input=PI_SUPPORTED_C_TOOLS.includes(name as never)||name.startsWith("mcp__aster__")?nested:{path:".",command:"pwd"};
+    let called=false;
+    const result=await handler!({toolName:name,toolCallId:"test",input},{hasUI:true,ui:{confirm:async(_title:string,msg:string)=>{
+      called=true;const parsed=JSON.parse(msg.slice("ASTER_TOOL_APPROVAL:".length));assert.equal(parsed.toolName,name);assert.equal(stableStringify(parsed.input),stableStringify(input));return true;
+    }}});
+    assert.equal(called,true,name);assert.equal(result,undefined,name);
+    const denied=await handler!({toolName:name,input},{hasUI:true,ui:{confirm:async()=>false}});
+    assert.equal((denied as {block:boolean}).block,true);
+  }
+  for(const tool of C_TOOL_NAMES) assert.equal(cToolNameFrom({serverName:"aster",toolNames:[...C_TOOL_NAMES]},{title:"mcp__aster__"+tool,kind:"execute"}),tool);
+});
+
+test("MCP tools/list exposes every registered tool with a schema", async () => {
+  const {spawnSync}=await import("node:child_process");
+  const {fileURLToPath}=await import("node:url");
+  const {C_TOOL_NAMES}=await import("../../../packages/protocol/src/index.ts");
+  const script=fileURLToPath(new URL("./c-tools/mcp-server.mjs",import.meta.url));
+  const result=spawnSync(process.execPath,[script],{input:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{}})+"\n",encoding:"utf8",timeout:5000,env:{...process.env,ASTER_MCP_TOOLS:C_TOOL_NAMES.join(","),ASTER_MCP_GATEWAY_URL:"",ASTER_MCP_CAP:"",ASTER_MCP_EVENT_LOG:"",ASTER_MCP_LIST_MODE:"normal"}});
+  assert.equal(result.status,0,result.stderr);
+  const tools=JSON.parse(result.stdout.trim().split("\n")[0]!).result.tools;
+  assert.deepEqual(tools.map((tool:{name:string})=>tool.name).sort(),[...C_TOOL_NAMES].sort());
+  for(const tool of tools)assert.equal(tool.inputSchema.type,"object",tool.name);
+});
+
+test("Pi approval payload binds all supported tools to exact gateway names and digests",async()=>{
+  const {PiRpcClient}=await import("./pi-rpc.ts");
+  const {PI_SUPPORTED_C_TOOLS,probeSha256Hex,stableStringify}=await import("../../../packages/protocol/src/index.ts");
+  const {cToolNameFrom}=await import("./acp-permissions.ts");
+  const client=new PiRpcClient({turnId:"contract",prompt:"",sessionKey:"test",cwd:process.cwd(),profile:{profileId:"test",label:"test",baseUrl:"https://example.invalid",apiKey:"test-only",modelId:"test"}},{onEvent:()=>{},onPermission:()=>{}});
+  const build=(client as unknown as {buildPiApprovalPayload:(name:string,args:Record<string,unknown>,cwd:string,policy:unknown)=>{tool:string;argsDigest?:string}}).buildPiApprovalPayload.bind(client);
+  for(const tool of PI_SUPPORTED_C_TOOLS){
+    const args={action:"list",items:[{id:"x",text:"review",status:"pending"}]};
+    for(const name of [tool,"mcp__aster__"+tool]){
+      const policy=evaluatePiToolPolicy({workspace:process.cwd(),toolName:name,input:args});
+      assert.equal(policy.action,"ask",name);
+      const result=build(name,args,process.cwd(),policy);
+      assert.equal(result.tool,tool,name);
+      assert.equal(result.argsDigest,probeSha256Hex(stableStringify(args)),name);
+    }
+    assert.equal(cToolNameFrom({serverName:"aster",toolNames:[tool]},{title:"mcp__foreign__"+tool,kind:"execute"}),undefined);
+  }
+});
